@@ -1,0 +1,40 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib", "../node_modules"]
+solc_version = "0.8.28"
+# Robinhood Chain (Arbitrum Nitro) accepts cancun opcodes.
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 1000
+bytecode_hash = "none"
+cbor_metadata = false
+ffi = true
+fs_permissions = [{ access = "read", path = "./" }]
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "@oz/=../node_modules/@openzeppelin/contracts/",
+  "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
+  "lean-imt/InternalLeanIMT.sol=../node_modules/@zk-kit/lean-imt.sol/InternalLeanIMT.sol",
+  "poseidon/=../node_modules/poseidon-solidity/",
+  "poseidon-solidity/=../node_modules/poseidon-solidity/",
+  "contracts/=vendor/privacy-pools-core/contracts/",
+  "interfaces/=vendor/privacy-pools-core/interfaces/",
+]
+# Poseidon libraries already live on Robinhood Chain at their deterministic addresses.
+libraries = [
+  "../node_modules/poseidon-solidity/PoseidonT3.sol:PoseidonT3:0x3333333C0A88F9BE4fd23ed0536F9B6c427e3B93",
+  "../node_modules/poseidon-solidity/PoseidonT4.sol:PoseidonT4:0x4443338EF595F44e0121df4C21102677B142ECF0",
+]
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 48
+depth = 40
+fail_on_revert = false
+
+[lint]
+lint_on_build = false

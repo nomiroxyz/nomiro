@@ -1,0 +1,47 @@
+{
+  "name": "nomiro",
+  "license": "MIT",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "start": "next start -p 7340",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "NODE_OPTIONS=--conditions=react-server tsx --test src/lib/*.test.ts src/lib/feeds/*.test.ts src/lib/server/*.test.ts src/lib/notes/*.test.ts keeper/*.test.mts",
+    "contracts:setup": "bash contracts/setup.sh",
+    "contracts:artifacts": "node scripts/contracts-artifacts.mjs",
+    "assets": "node scripts/make-assets.mjs",
+    "publisher": "tsx keeper/publisher.mts",
+    "relayer": "tsx keeper/relayer.mts",
+    "verify-deployment": "tsx scripts/verify-deployment.mts"
+  },
+  "dependencies": {
+    "@walletconnect/ethereum-provider": "^2.25.0",
+    "@zk-kit/lean-imt": "2.2.2",
+    "next": "16.3.5",
+    "poseidon-lite": "^0.3.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "redis": "^6.3.0",
+    "server-only": "^0.0.1",
+    "snarkjs": "^0.7.5",
+    "viem": "2.57.2"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.1.0",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@zk-kit/lean-imt.sol": "2.0.0",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.5",
+    "poseidon-solidity": "0.0.5",
+    "sharp": "^0.34.0",
+    "tailwindcss": "^4",
+    "tsx": "^4.20.0",
+    "typescript": "^5"
+  }
+}

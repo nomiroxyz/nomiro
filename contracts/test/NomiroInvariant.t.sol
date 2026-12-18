@@ -8,9 +8,10 @@ import {ProofLib} from "contracts/lib/ProofLib.sol";
 import {NomiroFlows} from "../src/NomiroFlows.sol";
 import {NomiroVault} from "../src/NomiroVault.sol";
 import {NomiroFeeRouter} from "../src/NomiroFeeRouter.sol";
-import {IMorpho, Authorization, Signature} from "../src/interfaces/IMorpho.sol";
+import {IMorpho, Authorization, MarketParams, Signature} from "../src/interfaces/IMorpho.sol";
 import {TestOracle} from "./mocks/Mocks.sol";
 import {NomiroLocal} from "./NomiroLocal.sol";
+import {IMorphoAdmin} from "./NomiroBase.sol";
 
 /// @dev Random deposits, loans, repayments, releases, cash outs, price moves and time. Proofs always verify here, so the handler
 /// itself only spends value that exists, and the suite checks that the contracts never hold or lose money.
@@ -29,6 +30,10 @@ contract FlowHandler is Test {
   bool public kept;
   uint256 public attacked;
   mapping(address => uint256) public owed; // value of unspent notes per asset
+  uint256 public paidIn; // NVDA that entered through public deposits
+  uint256 public ownLeft; // NVDA that came in through open, less what steps released
+  uint256 public outflow; // NVDA that left the position without NomiroFlows: direct withdrawals and liquidations
+  bool public uncovered; // a loan or a release ended with debt the credit does not carry
   uint256 internal constant PK = 0xA11CE;
 
   constructor(NomiroVault v, NomiroFlows f, IMorpho m, TestOracle o, address u, address s, bytes32 i, address p) {
@@ -52,6 +57,7 @@ contract FlowHandler is Test {
     IERC20(a).approve(address(vault), v);
     (uint256 label,) = vault.deposit(a, v, _next());
     owed[a] += v;
+    if (stock) paidIn += v;
     if (block.timestamp >= vault.lastPublishedAt() + 10 minutes) {
       NomiroVault.Entry[] memory e = new NomiroVault.Entry[](1);
       e[0] = NomiroVault.Entry(a, label);
@@ -148,8 +154,12 @@ contract FlowHandler is Test {
     NomiroFlows.Session memory ses = _session();
     _attack(how, keep);
     try flows.open(p, _sign("open", data, p.proof.pubSignals[1]), ses) {
-      if (b != 0) kept = keep;
+      if (b != 0) {
+        kept = keep;
+        _covered();
+      }
       owed[nvda] -= v;
+      ownLeft += v;
       owed[usdg] += IERC20(usdg).balanceOf(address(vault.poolOf(usdg))) - before;
       ++ok;
     } catch {}
@@ -171,9 +181,13 @@ contract FlowHandler is Test {
     NomiroFlows.Session memory ses = _session();
     _attack(how, keep);
     try flows.close(p, _sign("close", data, p.proof.pubSignals[1]), ses) {
-      if (IERC20(nvda).balanceOf(address(vault.poolOf(nvda))) != s) kept = keep;
+      if (IERC20(nvda).balanceOf(address(vault.poolOf(nvda))) != s) {
+        kept = keep;
+        _covered();
+      }
       owed[usdg] = owed[usdg] + IERC20(usdg).balanceOf(address(vault.poolOf(usdg))) - u;
       owed[nvda] += IERC20(nvda).balanceOf(address(vault.poolOf(nvda))) - s;
+      ownLeft -= IERC20(nvda).balanceOf(address(vault.poolOf(nvda))) - s;
       ++ok;
     } catch {}
   }
@@ -186,6 +200,45 @@ contract FlowHandler is Test {
     try flows.cashOut(p, a) {
       owed[a] -= v;
       ++ok;
+    } catch {}
+  }
+
+  /// @dev Debt against credit alone, computed here again instead of asking the contract.
+  function _covered() internal {
+    address a = vm.addr(PK);
+    (, uint128 shares,) = morpho.position(id, a);
+    if (shares == 0) return;
+    (,, uint128 assets, uint128 all,,) = morpho.market(id);
+    uint256 debt = uint256(shares) * assets / all;
+    if (flows.credit(id, a) * oracle.price() / 1e36 * 625 / 1000 + 1 < debt) uncovered = true;
+  }
+
+  function donate(uint256 v) public {
+    v = bound(v, 1, 20e18);
+    MarketParams memory m = flows.marketParams(id);
+    IERC20(nvda).approve(address(morpho), v);
+    morpho.supplyCollateral(m, v, vm.addr(PK), "");
+  }
+
+  function takeDirectly(uint256 v) public {
+    (,, uint128 c) = morpho.position(id, vm.addr(PK));
+    v = bound(v, 0, c);
+    if (v == 0) return;
+    MarketParams memory m = flows.marketParams(id);
+    vm.prank(vm.addr(PK));
+    try morpho.withdrawCollateral(m, v, vm.addr(PK), vm.addr(PK)) {
+      outflow += v;
+    } catch {}
+  }
+
+  function liquidate(uint256 v) public {
+    (,, uint128 c) = morpho.position(id, vm.addr(PK));
+    v = bound(v, 0, c);
+    if (v == 0) return;
+    MarketParams memory m = flows.marketParams(id);
+    IERC20(usdg).approve(address(morpho), type(uint256).max);
+    try IMorphoAdmin(address(morpho)).liquidate(m, vm.addr(PK), v, 0, "") {
+      outflow += v;
     } catch {}
   }
 
@@ -219,6 +272,23 @@ contract NomiroInvariantTest is NomiroLocal {
   function invariant_poolsCoverEveryNote() public view {
     assertGe(usdg.balanceOf(address(_pool(address(usdg)))), h.owed(address(usdg)));
     assertGe(nvda.balanceOf(address(_pool(address(nvda)))), h.owed(address(nvda)));
+  }
+
+  /// @dev Deposit limits: whatever strangers add, no more stock tokens sit in the pool or count as credit than were deposited.
+  function invariant_noStockEntersExceptByDeposit() public view {
+    assertLe(nvda.balanceOf(address(_pool(address(nvda)))) + flows.credit(id, vm.addr(0xA11CE)), h.paidIn());
+  }
+
+  /// @dev What the publisher builds on: without an outflow, credit is exactly the collateral that came in here and is still there,
+  /// whatever strangers add. With one, it can be too high by that outflow at most.
+  function invariant_creditIsWrongByTheOutflowAtMost() public view {
+    uint256 credit = flows.credit(id, vm.addr(0xA11CE));
+    assertLe(credit, h.ownLeft());
+    assertLe(h.ownLeft() - credit, h.outflow());
+  }
+
+  function invariant_loansStandOnCreditAlone() public view {
+    assertFalse(h.uncovered());
   }
 
   /// @dev Off unless the user asked to keep it, or a stranger switched it on and the step then failed (it holds no power alone).

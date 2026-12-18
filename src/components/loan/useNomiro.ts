@@ -33,8 +33,12 @@ export type Loan = {
   oneTime: Hex;
   market: string;
   marketId: Hex;
+  /** Collateral from the private balance that is still there. Only this can be lent against here or become a note again. */
   collateral: bigint;
+  /** Collateral somebody added on Morpho directly. It belongs to the one-time address and never becomes a note. */
+  outside: bigint;
   debt: bigint;
+  /** On Morpho, where all collateral counts. */
   health: bigint | null;
   state: MarketState;
   authorized: boolean;
@@ -101,15 +105,16 @@ export function useNomiro() {
       const [states, table] = await Promise.all([refreshMarkets(), dataset<LoanTable>("/api/loans")]);
       const mine = new Map(Array.from({ length: s.lastLoan + 1 }, (_, j) => [oneTimeAccount(k, j).address.toLowerCase(), j]));
       const out: Loan[] = [];
-      for (const [id, a, collateralText, shares, nonce, on] of table.rows) {
+      for (const [id, a, all, shares, nonce, on, credit] of table.rows) {
         const index = mine.get(a.toLowerCase());
         const market = MARKETS.find((m) => m.id === id.toLowerCase());
         if (index === undefined || !market) continue;
         const state = states[market.key];
         if (!state) throw new Error("The market prices could not be read.");
-        const collateral = BigInt(collateralText);
-        const debt = debtOf({ borrowShares: BigInt(shares), collateral }, state);
-        out.push({ index, oneTime: a as Hex, market: market.key, marketId: market.id, collateral, debt, health: healthOf(collateral, debt, state), state, nonce: BigInt(nonce), authorized: on === 1 });
+        const total = BigInt(all);
+        const collateral = BigInt(credit) < total ? BigInt(credit) : total;
+        const debt = debtOf({ borrowShares: BigInt(shares), collateral: total }, state);
+        out.push({ index, oneTime: a as Hex, market: market.key, marketId: market.id, collateral, outside: total - collateral, debt, health: healthOf(total, debt, state), state, nonce: BigInt(nonce), authorized: on === 1 });
       }
       out.sort((x, y) => x.index - y.index);
       setLoans(out);

@@ -299,13 +299,24 @@ try {
   await card.getByTestId("loan-go").click();
   check("full repayment returns the collateral", await step(p, /Repaid\. The collateral/));
   await p.waitForFunction(() => document.querySelectorAll('[data-testid="loan"]').length === 1, null, { timeout: 30_000 });
+  // A stranger adds collateral to the second loan on Morpho.
+  const second = (await pub.getContractEvents({ address: D.flows, abi: vaultAbi, eventName: "LoanOpened", fromBlock: BigInt(D.fromBlock) })).at(-1).args;
+  const morpho = parseAbi(["struct MarketParams { address loanToken; address collateralToken; address oracle; address irm; uint256 lltv; }", "function idToMarketParams(bytes32) view returns (address, address, address, address, uint256)", "function supplyCollateral(MarketParams m, uint256 assets, address onBehalf, bytes data)"]);
+  const MORPHO = "0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010";
+  const mp = await pub.readContract({ address: MORPHO, abi: morpho, functionName: "idToMarketParams", args: [second.marketId] });
+  await w(NVDA, erc, "approve", [MORPHO, 10n ** 17n]);
+  await w(MORPHO, morpho, "supplyCollateral", [{ loanToken: mp[0], collateralToken: mp[1], oracle: mp[2], irm: mp[3], lltv: mp[4] }, 10n ** 17n, second.oneTime, "0x"]);
+  await p.waitForFunction(() => document.querySelector('[data-testid="loan"]')?.dataset.outside === "100000000000000000", null, { timeout: 45_000 });
+  check("collateral from a stranger is shown apart and not counted", (await card.evaluate((x) => x.dataset.collateral)) === "400000000000000000");
   await ready();
   await card.getByTestId("loan-go").click();
   check("second loan repaid and closed", await step(p, /Repaid\. The collateral/));
-  await p.waitForFunction(() => !document.querySelector('[data-testid="loan"]'), null, { timeout: 30_000 });
-  check("no open loan is left", true);
+  await p.waitForFunction(() => !document.querySelector('[data-testid="loan-go"]'), null, { timeout: 30_000 });
+  const rest = await card.evaluate((x) => ({ ...x.dataset }));
+  check("no open loan is left; the stranger's collateral stays with the one-time address", rest.collateral === "0" && rest.debt === "0" && rest.outside === "100000000000000000" && (await card.getByText("cannot become a private note").count()) === 1);
 
-  await publish();
+  const r2 = await publish();
+  check("the publisher approves every loan note although a stranger added collateral", /success/.test(r2.out) && !/cannot|could not|waits for the operator/.test(r2.out));
   await t(p, "tab-balance").click();
   await t(p, "scan").click();
   await untilNotes(p, () => document.querySelectorAll('[data-testid="note"]').length > 3 && [...document.querySelectorAll('[data-testid="note"]')].every((x) => x.dataset.approved === "true"));

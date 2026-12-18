@@ -16,7 +16,7 @@ import { CHAIN } from "../src/config/brand.ts";
 import { CONTRACTS, EXTERNAL, isDeployed, MARKETS } from "../src/config/contracts.ts";
 import { ORACLE_ABI } from "../src/lib/abi.ts";
 import { refusalWords } from "../src/lib/errors.ts";
-import { accountFrom, feeFor, GAS, parseStep, payUsd6, STEPS } from "./lib.mts";
+import { accountFrom, feeFor, GAS, parseStep, payUsd6, seenPay, STEPS, trialCall, trialGains } from "./lib.mts";
 
 const send = process.argv.includes("--send");
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -51,7 +51,20 @@ const inLine = <T,>(f: () => Promise<T>) => {
   return p;
 };
 
+/** Runs the exact step without sending it and measures what this address really receives. */
+let code: Hex | undefined;
+async function trial(data: Hex, assets: string[]) {
+  code ??= await pub.getCode({ address: EXTERNAL.multicall3 });
+  if (!code) throw new Error("Multicall3 has no code.");
+  const r = await pub.call({ to: account.address, data: trialCall(account.address, CONTRACTS.flows as Hex, data, assets), stateOverride: [{ address: account.address, code }] });
+  return trialGains(r.data ?? "0x", assets);
+}
+
+/** The step sent last, until it is in a block. A check against the state before it could pass for a step it makes worthless. */
+let landed: Promise<unknown> = Promise.resolve();
+
 async function relay(data: Hex) {
+  await landed;
   let step;
   try {
     step = parseStep(data);
@@ -72,12 +85,19 @@ async function relay(data: Hex) {
   }
   // Paid at least the real cost with 5% on top; the quote asks for more, so small price moves do not stop a step.
   const need = (feeFor(step.step, m.gasPrice, m.eth, gas) * 105n) / 130n;
-  const paid = payUsd6(step, (k) => m.prices.get(k) ?? null);
-  if (paid < need) throw new Refused("The relay fee no longer covers the gas. Build the step again.");
+  const price = (k: string) => m.prices.get(k) ?? null;
+  if (payUsd6(step, price) < need) throw new Refused("The relay fee no longer covers the gas. Build the step again.");
+  // What the step promises has to arrive: count only what a trial run of this very call brings to this address.
+  const gains = await trial(data, step.pays.map((x) => x.asset));
+  if (payUsd6(seenPay(step, gains), price) < need) throw new Refused("This step would not pay its relay fee, so it was not sent.");
   if (!send) throw new Refused("The relayer is in check mode and sends nothing.");
   const limit = (gas * 12n) / 10n;
   const hash = await wallet.sendTransaction({ ...tx, gas: limit > GAS[step.step] * 2n ? GAS[step.step] * 2n : limit });
-  log(step.step, "gas", gas, hash);
+  const kind = step.step;
+  landed = pub
+    .waitForTransactionReceipt({ hash, timeout: 20_000, pollingInterval: 300 })
+    .then((r) => log(kind, r.status, "gas", r.gasUsed, hash))
+    .catch(() => log(kind, "not in a block after 20 s", hash));
   return hash;
 }
 

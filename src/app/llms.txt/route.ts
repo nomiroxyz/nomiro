@@ -19,6 +19,7 @@ Token ${BRAND.symbol}: ${TOKEN.isLive ? BRAND.ca : "does not exist yet (address 
 - Losing the key or its passphrase means losing deposits and collateral. Nobody can reset it.
 - Loans can be liquidated. Issuers of stock tokens can pause, block or burn them, also inside a pool.
 - A publisher key of the team approves deposits against a screening list. It cannot move funds. A deposit that is not approved can leave in public to the address that paid.
+- Loan notes wait for the team when money from outside NomiroFlows may be in them, or when its Morpho events cannot be read completely.
 
 ## How
 A note in a pool is withdrawn with a zero-knowledge proof made in the browser. In the same transaction NomiroFlows supplies it to Morpho Blue for a one-time address, borrows USDG for it and puts the USDG in a pool as a new note. Borrow fee ${PARAMS.borrowFeeBps / 100}%.

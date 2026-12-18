@@ -8,6 +8,7 @@ import {NomiroFlows} from "../src/NomiroFlows.sol";
 import {NomiroVault} from "../src/NomiroVault.sol";
 import {Authorization, Signature} from "../src/interfaces/IMorpho.sol";
 import {NomiroLocal} from "./NomiroLocal.sol";
+import {IMorphoAdmin} from "./NomiroBase.sol";
 
 /// @dev What somebody can do who reads a step before it lands: copy its precommitment, or hand its Morpho signatures to Morpho.
 contract NomiroHostileTest is NomiroLocal {
@@ -424,5 +425,239 @@ contract NomiroHostileTest is NomiroLocal {
     Pending memory x = _ready(OT, own, "close", _closeBytes(_blank(address(nvda)), _blank(address(usdg)), false), false);
     flows.close(x.p, x.intent, x.s);
     _off();
+  }
+
+  // ------------------------------------------- collateral and money from outside
+
+  /// @dev Anyone may add collateral to any position on Morpho. This is money no deposit limit and no screening has seen.
+  function _outside(uint256 value) internal {
+    nvda.mint(bob, value);
+    vm.startPrank(bob);
+    nvda.approve(address(MORPHO), value);
+    MORPHO.supplyCollateral(market, value, oneTime, "");
+    vm.stopPrank();
+  }
+
+  function _openWith(uint256 value, uint256 borrow, uint256 minHealth) internal returns (Pending memory x) {
+    Note memory n = _deposit(alice, address(nvda), value);
+    _approve(n);
+    x.out = _blank(address(usdg));
+    NomiroFlows.OpenData memory d = abi.decode(_openBytes(OT, x.out, false), (NomiroFlows.OpenData));
+    (d.borrowAssets, d.minHealth) = (borrow, minHealth);
+    Note memory out = x.out;
+    x = _ready(OT, n, "open", abi.encode(d), false);
+    x.out = out;
+  }
+
+  function _sendOpen(Pending memory x, uint256 borrow) internal {
+    flows.open(x.p, x.intent, x.s);
+    leaves[address(nvda)].push(_commit(x.change));
+    if (borrow != 0) _track(x.out, borrow - borrow / 1000);
+  }
+
+  function _closeWith(uint256 value, uint256 collateral) internal returns (Pending memory x) {
+    Note memory own = _deposit(alice, address(usdg), value);
+    _approve(own);
+    NomiroFlows.CloseData memory d = abi.decode(_closeBytes(_blank(address(nvda)), _blank(address(usdg)), false), (NomiroFlows.CloseData));
+    d.collateralAssets = collateral;
+    x = _ready(OT, own, "close", abi.encode(d), false);
+  }
+
+  function _releaseCall(uint256 assets) internal returns (NomiroFlows.ReleaseData memory d, bytes memory intent, NomiroFlows.Session memory s) {
+    d = _releaseData(assets, _pre(_blank(address(nvda))), exitAt, _nonce(OT));
+    intent = _intent(OT, "release", abi.encode(d), 0);
+    s.grant = _auth(OT, true, d.authNonce, d.deadline);
+  }
+
+  function _stockPool() internal view returns (uint256) {
+    return nvda.balanceOf(address(_pool(address(nvda))));
+  }
+
+  function _ownerTakesDirectly(uint256 value) internal {
+    uint256 had = nvda.balanceOf(oneTime);
+    vm.prank(oneTime);
+    MORPHO.withdrawCollateral(market, value, oneTime, oneTime);
+    assertEq(nvda.balanceOf(oneTime) - had, value);
+  }
+
+  function test_outsideCollateralNeverBecomesANoteByRelease() public {
+    _outside(50e18); // more than the deposit limit of the whole pool
+    (NomiroFlows.ReleaseData memory d, bytes memory intent, NomiroFlows.Session memory s) = _releaseCall(type(uint256).max);
+    vm.expectRevert(NomiroFlows.NothingWithdrawn.selector);
+    flows.release(d, intent, s);
+    assertEq(_stockPool(), 0);
+    _ownerTakesDirectly(50e18);
+  }
+
+  function test_outsideCollateralNeverBecomesANoteByClose() public {
+    _outside(50e18);
+    Pending memory x = _closeWith(2e6, type(uint256).max);
+    flows.close(x.p, x.intent, x.s);
+    assertEq(_stockPool(), 0);
+    _ownerTakesDirectly(50e18);
+  }
+
+  function test_outsideCollateralCannotBackALoan() public {
+    _outside(20e18);
+    Pending memory x = _openWith(0.01e18, 1_000e6, 0);
+    vm.expectPartialRevert(NomiroFlows.HealthTooLow.selector);
+    flows.open(x.p, x.intent, x.s);
+  }
+
+  function test_outsideCollateralCannotBackASecondLoan() public {
+    _runOpen(_prepareOpen(false)); // 4 NVDA, 200 USDG
+    _outside(4e18);
+    Pending memory x = _openWith(0.01e18, 200e6, 0); // 400 in all; 4.01 NVDA carry 335
+    vm.expectPartialRevert(NomiroFlows.HealthTooLow.selector);
+    flows.open(x.p, x.intent, x.s);
+  }
+
+  function test_outsideCollateralDoesNotCountForTheChosenHealth() public {
+    _outside(4e18);
+    Pending memory x = _openWith(4e18, 200e6, 2e18); // 1.675 from the note alone
+    vm.expectPartialRevert(NomiroFlows.HealthTooLow.selector);
+    flows.open(x.p, x.intent, x.s);
+  }
+
+  /// @dev Otherwise the first collateral comes back as a note while somebody else's carries the loan it was given for.
+  function test_outsideCollateralCannotTakeOverALoan() public {
+    _runOpen(_prepareOpen(false));
+    _outside(4e18);
+    (NomiroFlows.ReleaseData memory d, bytes memory intent, NomiroFlows.Session memory s) = _releaseCall(4e18);
+    vm.expectPartialRevert(NomiroFlows.HealthTooLow.selector);
+    flows.release(d, intent, s);
+  }
+
+  function test_donationNeitherBlocksNorChangesAClose() public {
+    _runOpen(_prepareOpen(false));
+    Pending memory x = _closeWith(250e6, type(uint256).max);
+    _outside(1); // lands after the owner signed
+    flows.close(x.p, x.intent, x.s);
+    assertEq(_stockPool(), 4e18);
+    (uint256 shares, uint256 collateral) = _position();
+    assertEq(shares, 0);
+    assertEq(collateral, 1);
+    _off();
+    _ownerTakesDirectly(1);
+  }
+
+  function test_donationNeitherBlocksNorChangesALoan() public {
+    Pending memory x = _openWith(4e18, 200e6, 1.5e18);
+    _outside(1);
+    _sendOpen(x, 200e6);
+    assertEq(usdg.balanceOf(address(_pool(address(usdg)))), 199.8e6);
+  }
+
+  function _liquidate(uint256 seize) internal {
+    oracle.set(60e24);
+    usdg.mint(address(this), 1_000e6);
+    usdg.approve(address(MORPHO), type(uint256).max);
+    IMorphoAdmin(address(MORPHO)).liquidate(market, oneTime, seize, 0, "");
+  }
+
+  /// @dev After a liquidation the next step lowers what may come back, and collateral added later does not raise it again.
+  function test_liquidatedCollateralIsNotRefilledFromOutside() public {
+    _runOpen(_prepareOpen(false));
+    _liquidate(2e18);
+    Pending memory x = _closeWith(250e6, 0); // repays, takes nothing
+    flows.close(x.p, x.intent, x.s);
+    _outside(2e18);
+    (NomiroFlows.ReleaseData memory d, bytes memory intent, NomiroFlows.Session memory s) = _releaseCall(type(uint256).max);
+    flows.release(d, intent, s);
+    assertEq(_stockPool(), 2e18);
+    _ownerTakesDirectly(2e18);
+  }
+
+  function test_closeAfterALiquidationReturnsWhatIsLeft() public {
+    _runOpen(_prepareOpen(false));
+    Pending memory x = _closeWith(250e6, type(uint256).max);
+    _liquidate(2e18);
+    flows.close(x.p, x.intent, x.s);
+    assertEq(_stockPool(), 2e18);
+    (uint256 shares, uint256 collateral) = _position();
+    assertEq(shares + collateral, 0);
+  }
+
+  function test_moneySentToTheContractNeverBecomesANote() public {
+    usdg.mint(address(flows), 777e6);
+    nvda.mint(address(flows), 7e18);
+    _runOpen(_prepareOpen(false));
+    Pending memory x = _closeWith(250e6, type(uint256).max);
+    flows.close(x.p, x.intent, x.s);
+    assertEq(usdg.balanceOf(address(flows)), 777e6);
+    assertEq(nvda.balanceOf(address(flows)), 7e18);
+    assertEq(_stockPool(), 4e18);
+    // 199.8 borrowed note + the part of the 250 that the repayment left
+    assertApproxEqAbs(usdg.balanceOf(address(_pool(address(usdg)))), 199.8e6 + 50e6, 1_000); // ten minutes of interest
+  }
+
+  function _credit() internal view returns (uint256) {
+    return flows.credit(id, oneTime);
+  }
+
+  function test_syncLowersAndNeverRaises() public {
+    _runOpen(_prepareOpen(false));
+    assertEq(_credit(), 4e18);
+    _outside(1e18);
+    vm.prank(bob);
+    assertEq(flows.sync(id, oneTime), 4e18);
+    _liquidate(3e18);
+    vm.prank(bob);
+    assertEq(flows.sync(id, oneTime), 2e18);
+    _outside(9e18);
+    flows.sync(id, oneTime);
+    assertEq(_credit(), 2e18);
+  }
+
+  /// @dev The price falls, the collateral is taken by a liquidator, sync runs, then somebody fills the position up again.
+  function test_syncAfterALiquidationStopsARefill() public {
+    _runOpen(_prepareOpen(false));
+    _liquidate(3e18);
+    flows.sync(id, oneTime);
+    _outside(3e18);
+    oracle.set(PRICE);
+    (NomiroFlows.ReleaseData memory d, bytes memory intent, NomiroFlows.Session memory s) = _releaseCall(2e18);
+    vm.expectRevert(abi.encodeWithSelector(NomiroFlows.MoreThanCredit.selector, 1e18));
+    flows.release(d, intent, s);
+    Pending memory x = _openWith(0.01e18, 100e6, 0); // 1.01 NVDA carry 84 USDG, the rest of the old debt included
+    vm.expectPartialRevert(NomiroFlows.HealthTooLow.selector);
+    flows.open(x.p, x.intent, x.s);
+  }
+
+  /// @dev What the contract cannot see: out and in again at once. It still makes no more notes than came in; who paid is
+  /// screened before the note is approved (keeper/publisher.mts).
+  function test_refillNobodyNoticedNeverMakesMoreThanCameIn() public {
+    Pending memory x = _openWith(4e18, 0, 0);
+    _sendOpen(x, 0);
+    _ownerTakesDirectly(4e18);
+    _outside(30e18);
+    (NomiroFlows.ReleaseData memory d, bytes memory intent, NomiroFlows.Session memory s) = _releaseCall(type(uint256).max);
+    flows.release(d, intent, s);
+    assertEq(_stockPool(), 4e18);
+    assertEq(_credit(), 0);
+    (d, intent, s) = _releaseCall(type(uint256).max);
+    vm.expectRevert(NomiroFlows.NothingWithdrawn.selector);
+    flows.release(d, intent, s);
+  }
+
+  /// @dev Collateral may be added to a loan that is already below the line; that must not need the loan to be healthy after.
+  function test_addingCollateralBelowTheLineStillWorks() public {
+    _runOpen(_prepareOpen(false));
+    Pending memory x = _openWith(0.1e18, 0, 0);
+    oracle.set(60e24);
+    _sendOpen(x, 0);
+    assertEq(_credit(), 4.1e18);
+  }
+
+  function test_creditFollowsPartialSteps() public {
+    _runOpen(_prepareOpen(false));
+    (NomiroFlows.ReleaseData memory d, bytes memory intent, NomiroFlows.Session memory s) = _releaseCall(1e18);
+    flows.release(d, intent, s);
+    assertEq(_credit(), 3e18);
+    Pending memory x = _closeWith(250e6, 2e18);
+    flows.close(x.p, x.intent, x.s);
+    assertEq(_credit(), 1e18);
+    assertEq(_stockPool(), 3e18);
+    assertEq(flows.credit(spyId, oneTime), 0);
   }
 }

@@ -19,6 +19,17 @@ import {IMorpho, IOracle, IOracleFactory, MarketParams, Authorization, Signature
 /// the same bytes. The Morpho authorisation a step needs is switched on by signature and, by default, switched off in the same
 /// transaction. While it is on, this contract can still do nothing without a fresh intent signature by the one-time address.
 /// Anyone may send the transaction; the sender receives the relay fee the user wrote into the data.
+///
+/// Morpho lets anyone add collateral to any position. That collateral passed no deposit limit and no screening, so it never
+/// becomes a note and never backs a loan here: `credit` counts what came in through `open`, and only that is lent against or
+/// returned. Collateral from outside stays with the one-time address, which can withdraw it from Morpho directly.
+///
+/// Enforced here: `credit` never exceeds what came in through `open` less what went out, nor the collateral present at a step, and
+/// every loan and every release must be covered by it. NOT visible here: collateral that left on Morpho directly (the one-time
+/// address may do that at any time, a liquidator too) and was replaced by somebody else's before the next step, and debt repaid
+/// from outside. So the publisher adds up two things from the position's Morpho events: outside collateral, as far as collateral
+/// also left outside this contract, and debt that others repaid. Above a small written amount it holds every later note of that
+/// position until a person has looked. A held note can still leave in public through its exit address.
 contract NomiroFlows is ReentrancyGuard, EIP712 {
   using SafeERC20 for IERC20;
   using ProofLib for ProofLib.WithdrawProof;
@@ -51,7 +62,7 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     address oneTime;
     /// USDG to repay; 0 repays the whole debt, whatever it is when the transaction lands.
     uint256 repayAssets;
-    /// Collateral to take out; type(uint256).max takes all of it, 0 only repays.
+    /// Collateral to take out; type(uint256).max takes all that came in through `open` and is still there, 0 only repays.
     uint256 collateralAssets;
     uint256 minHealth;
     uint256 collateralPrecommitment;
@@ -116,6 +127,8 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
   bytes32[] internal _marketIds;
   mapping(bytes32 id => MarketParams) internal _markets;
   mapping(bytes32 digest => bool) public usedIntent;
+  /// @notice Collateral of a position that came in through `open` and has not left, as of the last step or `sync`.
+  mapping(bytes32 id => mapping(address oneTime => uint256)) public credit;
 
   event LoanOpened(
     bytes32 indexed marketId, address indexed oneTime, address indexed sender, uint256 collateral, uint256 borrowed, uint256 fee
@@ -123,6 +136,7 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
   event LoanReduced(
     bytes32 indexed marketId, address indexed oneTime, address indexed sender, uint256 repaid, uint256 collateralOut, uint256 change
   );
+  event CreditLowered(bytes32 indexed marketId, address indexed oneTime, uint256 previous, uint256 current);
   event CashedOut(address indexed asset, address indexed recipient, address indexed sender, uint256 amount, uint256 relayFee);
 
   error ZeroAddress();
@@ -137,6 +151,7 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
   error NothingWithdrawn();
   error FeeTooLarge();
   error HealthTooLow(uint256 health);
+  error MoreThanCredit(uint256 credit);
   error AuthorizationLeftOn();
   error AuthorizationSpent();
 
@@ -184,6 +199,8 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     collateral = _payRelay(IERC20(m.collateralToken), collateral, d.relayFeeCollateral);
     if (collateral == 0) revert NothingWithdrawn();
     IERC20(m.collateralToken).forceApprove(address(MORPHO), collateral);
+    uint256 backing = sync(d.marketId, d.oneTime) + collateral; // before supplying, so nothing from outside is counted
+    credit[d.marketId][d.oneTime] = backing;
     MORPHO.supplyCollateral(m, collateral, d.oneTime, "");
 
     uint256 fee;
@@ -200,7 +217,8 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
       if (out == 0) revert NothingWithdrawn();
       VAULT.depositFromFlows(address(USDG), out, d.outPrecommitment, d.outExit, d.oneTime);
     }
-    _requireHealth(d.marketId, m, d.oneTime, d.minHealth);
+    // A loan made here must hold on this collateral alone, with all the debt the address already has.
+    _requireHealth(d.marketId, m, d.oneTime, backing, d.borrowAssets != 0 && d.minHealth < WAD ? WAD : d.minHealth);
     emit LoanOpened(d.marketId, d.oneTime, msg.sender, collateral, d.borrowAssets, fee);
   }
 
@@ -218,7 +236,6 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     uint256 collateralOut = _release(m, _collateralPart(d), session);
     uint256 change = available - repaid;
     if (change != 0) VAULT.depositFromFlows(address(USDG), change, d.changePrecommitment, d.changeExit, d.oneTime);
-    _requireHealth(d.marketId, m, d.oneTime, d.minHealth);
     emit LoanReduced(d.marketId, d.oneTime, msg.sender, repaid, collateralOut, change);
   }
 
@@ -231,7 +248,6 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     usedIntent[digest] = true;
     uint256 out = _release(m, d, session);
     if (out == 0) revert NothingWithdrawn();
-    _requireHealth(d.marketId, m, d.oneTime, d.minHealth);
     emit LoanReduced(d.marketId, d.oneTime, msg.sender, 0, out, 0);
   }
 
@@ -244,6 +260,19 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     if (amount == 0) revert NothingWithdrawn();
     IERC20(asset).safeTransfer(d.recipient, amount);
     emit CashedOut(asset, d.recipient, msg.sender, amount, d.relayFee);
+  }
+
+  /// @notice Lowers `credit` to the collateral that is left, e.g. after a liquidation. Every step does this first. Anyone may
+  /// call it, so collateral that somebody adds later does not take the place of collateral that is gone.
+  /// @dev Collateral that leaves and is replaced before anyone calls this cannot be noticed here, because Morpho keeps no history
+  /// a contract can read. That case is the publisher's (see the top of this contract).
+  function sync(bytes32 id, address oneTime) public returns (uint256 current) {
+    (,, uint256 collateral) = _position(id, oneTime);
+    current = credit[id][oneTime];
+    if (current > collateral) {
+      emit CreditLowered(id, oneTime, current, collateral);
+      credit[id][oneTime] = current = collateral;
+    }
   }
 
   // ------------------------------------------------------------------- views
@@ -260,10 +289,12 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     return _domainSeparatorV4();
   }
 
-  /// @notice Health of a position as a WAD: 1e18 is the liquidation line. type(uint256).max without debt.
+  /// @notice Health of a position as a WAD: 1e18 is the liquidation line. type(uint256).max without debt. Counts all its
+  /// collateral, as Morpho does; the steps count `credit` only.
   /// @dev Uses the debt stored in Morpho at its last interest update.
-  function health(bytes32 id, address user) public view returns (uint256) {
-    return _health(id, _market(id), user);
+  function health(bytes32 id, address user) external view returns (uint256) {
+    (,, uint256 collateral) = _position(id, user);
+    return _health(id, _market(id), user, collateral);
   }
 
   // ---------------------------------------------------------------- internals
@@ -321,6 +352,7 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     r.marketId = d.marketId;
     r.oneTime = d.oneTime;
     r.collateralAssets = d.collateralAssets;
+    r.minHealth = d.minHealth;
     r.outPrecommitment = d.collateralPrecommitment;
     r.outExit = d.collateralExit;
     r.relayFeeCollateral = d.relayFeeCollateral;
@@ -329,11 +361,17 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     r.keepAuthorization = d.keepAuthorization;
   }
 
-  /// @return out collateral turned into a note; 0 when none was asked for or the authorisation is spent
+  /// @return out collateral turned into a note; 0 when none was asked for, none is left or the authorisation is spent
   function _release(MarketParams memory m, ReleaseData memory r, Session calldata session) internal returns (uint256 out) {
-    uint256 assets = r.collateralAssets;
-    if (assets == type(uint256).max) (,, assets) = _position(r.marketId, r.oneTime);
-    if (assets == 0 || !_grant(r.oneTime, r.authNonce, r.deadline, session)) return 0;
+    uint256 left = sync(r.marketId, r.oneTime);
+    uint256 assets = r.collateralAssets == type(uint256).max ? left : r.collateralAssets;
+    if (assets > left) revert MoreThanCredit(left);
+    if (assets == 0 || !_grant(r.oneTime, r.authNonce, r.deadline, session)) {
+      _requireHealth(r.marketId, m, r.oneTime, left, r.minHealth);
+      return 0;
+    }
+    left -= assets;
+    credit[r.marketId][r.oneTime] = left;
     IERC20 token = IERC20(m.collateralToken);
     uint256 before = token.balanceOf(address(this));
     MORPHO.withdrawCollateral(m, assets, r.oneTime, address(this));
@@ -343,6 +381,8 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     if (out == 0) revert NothingWithdrawn();
     token.forceApprove(address(VAULT), out);
     VAULT.depositFromFlows(address(token), out, r.outPrecommitment, r.outExit, r.oneTime);
+    // What stays must carry the remaining debt alone; otherwise collateral from outside could take over the loan.
+    _requireHealth(r.marketId, m, r.oneTime, left, r.minHealth < WAD ? WAD : r.minHealth);
   }
 
   function _position(bytes32 id, address user) internal view returns (uint256, uint256, uint256) {
@@ -366,14 +406,14 @@ contract NomiroFlows is ReentrancyGuard, EIP712 {
     if (MORPHO.isAuthorized(oneTime, address(this))) revert AuthorizationLeftOn();
   }
 
-  function _requireHealth(bytes32 id, MarketParams memory m, address user, uint256 minHealth) internal view {
+  function _requireHealth(bytes32 id, MarketParams memory m, address user, uint256 collateral, uint256 minHealth) internal view {
     if (minHealth == 0) return;
-    uint256 h = _health(id, m, user);
+    uint256 h = _health(id, m, user, collateral);
     if (h < minHealth) revert HealthTooLow(h);
   }
 
-  function _health(bytes32 id, MarketParams memory m, address user) internal view returns (uint256) {
-    (, uint256 borrowShares, uint256 collateral) = _position(id, user);
+  function _health(bytes32 id, MarketParams memory m, address user, uint256 collateral) internal view returns (uint256) {
+    (, uint256 borrowShares,) = _position(id, user);
     if (borrowShares == 0) return type(uint256).max;
     (,, uint128 totalBorrowAssets, uint128 totalBorrowShares,,) = MORPHO.market(id);
     // Same rounding as Morpho: debt up, with its virtual shares (1e6) and asset (1).

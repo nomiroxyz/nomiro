@@ -610,6 +610,7 @@ function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void 
           </button>
         ))}
       </div>
+      {loan?.outside ? <p className="small text-muted">Somebody added {show(loan.outside, key)} to this loan on Morpho. The figures here leave it out, because only collateral from your private balance counts for borrowing.</p> : null}
       <dl className="kv border-t border-line pt-5" data-testid="preview">
         <dt>Health after</dt>
         <dd>{health === null ? "No debt" : healthText(health)}</dd>
@@ -638,7 +639,7 @@ function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void 
 // ------------------------------------------------------------------ loans
 
 function Loans({ n, act }: P) {
-  const open = n.loans.filter((l) => l.collateral > 0n || l.debt > 0n);
+  const open = n.loans.filter((l) => l.collateral > 0n || l.outside > 0n || l.debt > 0n);
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -673,10 +674,10 @@ function LoanCard({ n, act, l }: P & { l: Loan }) {
   const part = parseUnits(text, 6) ?? 0n;
   const out = parseUnits(text, 18) ?? 0n;
   const left = healthOf(l.collateral - out, l.debt, l.state);
-  const liq = liquidationPrice(l.collateral, l.debt, l.state);
+  const liq = liquidationPrice(l.collateral + l.outside, l.debt, l.state);
   const tight = now === "release" && l.debt > 0n && (out === 0n || out >= l.collateral || (left !== null && left < (110n * WAD) / 100n));
   return (
-    <article className="rounded-[14px] border border-[#e8e8e8] p-5" data-testid="loan" data-health={healthText(l.health)} data-debt={String(l.debt)} data-collateral={String(l.collateral)}>
+    <article className="rounded-[14px] border border-[#e8e8e8] p-5" data-testid="loan" data-health={healthText(l.health)} data-debt={String(l.debt)} data-collateral={String(l.collateral)} data-outside={String(l.outside)}>
       <div className="flex flex-wrap items-center gap-3">
         <img src={`/tokens/${l.market}.webp`} alt="" width={24} height={24} className="rounded-full" />
         <h3 className="text-[18px] tracking-[-0.3px]">
@@ -695,6 +696,12 @@ function LoanCard({ n, act, l }: P & { l: Loan }) {
         </dd>
         <dt>Collateral</dt>
         <dd>{show(l.collateral, l.market)}</dd>
+        {l.outside > 0n ? (
+          <>
+            <dt>Added by somebody else</dt>
+            <dd>{show(l.outside, l.market)}</dd>
+          </>
+        ) : null}
         <dt>Debt</dt>
         <dd>{show(l.debt, "usdg")}</dd>
         <dt>Liquidated when {asset.symbol} falls to</dt>
@@ -706,6 +713,12 @@ function LoanCard({ n, act, l }: P & { l: Loan }) {
           </>
         ) : null}
       </dl>
+      {l.outside > 0n ? (
+        <p className="note mt-4">
+          What somebody else added belongs to this loan&apos;s address, but it cannot become a private note. <Link className="link" href="/method#outside">How to take it out</Link>
+        </p>
+      ) : null}
+      {l.collateral > 0n || l.debt > 0n ? (
       <form
         className="mt-5 grid gap-5 border-t border-line pt-5"
         onSubmit={(e) => {
@@ -754,6 +767,7 @@ function LoanCard({ n, act, l }: P & { l: Loan }) {
           </button>
         </div>
       </form>
+      ) : null}
     </article>
   );
 }

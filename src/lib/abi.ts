@@ -25,6 +25,11 @@ export const MORPHO_ABI = parseAbi([
   "function position(bytes32 id, address user) view returns (uint256 supplyShares, uint128 borrowShares, uint128 collateral)",
   "function nonce(address) view returns (uint256)",
   "function isAuthorized(address authorizer, address authorized) view returns (bool)",
+  "event SupplyCollateral(bytes32 indexed id, address indexed caller, address indexed onBehalf, uint256 assets)",
+  "event WithdrawCollateral(bytes32 indexed id, address caller, address indexed onBehalf, address indexed receiver, uint256 assets)",
+  "event Borrow(bytes32 indexed id, address caller, address indexed onBehalf, address indexed receiver, uint256 assets, uint256 shares)",
+  "event Repay(bytes32 indexed id, address indexed caller, address indexed onBehalf, uint256 assets, uint256 shares)",
+  "event Liquidate(bytes32 indexed id, address indexed caller, address indexed borrower, uint256 repaidAssets, uint256 repaidShares, uint256 seizedAssets, uint256 badDebtAssets, uint256 badDebtShares)",
 ]);
 
 export const IRM_ABI = parseAbi([
@@ -95,6 +100,8 @@ export const FLOWS_ABI = parseAbi([
   "function close(Proven p, bytes intent, Session session)",
   "function release(ReleaseData d, bytes intent, Session session)",
   "function cashOut(Proven p, address asset)",
+  "function sync(bytes32 id, address oneTime) returns (uint256 current)",
+  "function credit(bytes32 id, address oneTime) view returns (uint256)",
   "function marketIds() view returns (bytes32[])",
   "function BORROW_FEE_BPS() view returns (uint256)",
   "function VAULT() view returns (address)",
@@ -102,6 +109,7 @@ export const FLOWS_ABI = parseAbi([
   "function FEE_ROUTER() view returns (address)",
   "event LoanOpened(bytes32 indexed marketId, address indexed oneTime, address indexed sender, uint256 collateral, uint256 borrowed, uint256 fee)",
   "event LoanReduced(bytes32 indexed marketId, address indexed oneTime, address indexed sender, uint256 repaid, uint256 collateralOut, uint256 change)",
+  "event CreditLowered(bytes32 indexed marketId, address indexed oneTime, uint256 previous, uint256 current)",
   "event CashedOut(address indexed asset, address indexed recipient, address indexed sender, uint256 amount, uint256 relayFee)",
   "error Expired()",
   "error UnknownMarket()",
@@ -112,6 +120,7 @@ export const FLOWS_ABI = parseAbi([
   "error NothingWithdrawn()",
   "error FeeTooLarge()",
   "error HealthTooLow(uint256 health)",
+  "error MoreThanCredit(uint256 credit)",
   "error AuthorizationLeftOn()",
   "error AuthorizationSpent()",
 ]);

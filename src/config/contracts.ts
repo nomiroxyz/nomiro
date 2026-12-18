@@ -57,6 +57,8 @@ export const EXTERNAL = {
   poseidonT4: "0x4443338EF595F44e0121df4C21102677B142ECF0",
   /** Chainlink ETH / USD, 8 decimals. Used by the relayer to price gas. */
   ethUsd: "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9",
+  /** Creation of the oldest of the four markets below; nothing can have been paid into one of them earlier. */
+  marketsFromBlock: 58_490_291,
   multicall3: "0xcA11bde05977b3631167028862bE2a173976CA11",
 } as const;
 

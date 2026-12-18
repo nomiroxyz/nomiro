@@ -11,7 +11,7 @@ This repository is the working code behind https://nomiro.xyz.
 - **The contracts are not deployed.** They are written and tested against a fork of Robinhood Chain. Until they are deployed, the site shows real market data, makes keys and backups, and works out loans. It cannot take a deposit.
 - **The loan is public.** The one-time address, collateral, debt, liquidation price and every later step are visible to everyone. So are deposits and exits, with amount and time. Only the link between a deposit and its later use is not published, and in a small pool it can be guessed.
 - **Funds can be lost.** Loans can be liquidated. A lost key or passphrase cannot be replaced. The issuer of a stock token can pause it, block an address or burn a balance, also inside a pool. The contracts here are new code.
-- **There are roles.** A publisher key of the team approves public deposits against a screening list. An owner can replace that key, change deposit caps and name the token for the burn once, each after a public wait of 6 hours. Nobody can pause, upgrade or move pool funds.
+- **There are roles.** A publisher key of the team approves public deposits against a screening list, and holds loan notes when money from outside may be in them. An owner can replace that key, change deposit caps and name the token for the burn once, each after a public wait of 6 hours. Nobody can pause, upgrade or move pool funds.
 - **Planned, not built:** several notes in one step, warnings while the page is closed, more relayers, a second approving team. Nothing in this repository promises a value for $NOMIRO, which does not exist yet.
 
 ## Layout
@@ -49,9 +49,10 @@ forge test --no-match-path 'test/NomiroFork.t.sol'
 
 18 December 2026, Node.js 25.8 and forge 1.5.1:
 
-- `npm run typecheck` and lint: no errors. `npm test`: 43 pass, 0 fail. `npm run build`: finishes.
-- `forge test`: 72 pass, 0 fail (unit, fuzz, hostile and invariant suites, with real proofs). The 4 fork tests against the live chain also pass.
-- `scripts/e2e-browser.mjs` on a local fork: 54 checks pass. It makes a key, deposits, opens two loans, repays, cashes out, restores from the backup and uses the exit right, and it records every request the browser makes.
+- `npm run typecheck` and lint: no errors. `npm test`: 60 pass, 0 fail. `npm run build`: finishes.
+- `forge test`: 91 pass, 0 fail (unit, fuzz, hostile and invariant suites, with real proofs). The 4 fork tests against the live chain also pass.
+- `scripts/e2e-browser.mjs` on a local fork: 56 checks pass. It makes a key, deposits, opens two loans, repays, cashes out, restores from the backup and uses the exit right, and it records every request the browser makes.
+- `scripts/e2e-keeper.mts` on a local fork: 20 checks pass. The relayer refuses steps that would not pay it. The publisher holds notes that money from outside may be in, and every loan note when events are missing or a block is reorganised.
 - `scripts/e2e-deploy.mjs` on a local fork: the deploy page creates all eleven contracts, and `verify-deployment` passes on the result.
 
 Not run: anything on the live network, since the contracts are not deployed. Phones and browsers other than Chrome were not tested with real proofs, and no outside party has reviewed the contracts.
@@ -128,6 +129,8 @@ $NOMIRO is the NOMIRO token on Robinhood Chain. Contract address: announced on h
 | `KV_REDIS_URL`, or `KV_REST_API_URL` and `KV_REST_API_TOKEN` | Shared rate limits | `redis://` URL, or URL and token |
 | `TRUST_PROXY_HEADERS` | Set only behind your own proxy | `1` |
 | `PUBLISHER_KEY_FILE`, `SCREENING_FILE` | Publisher program: key file and list of refused payers | file paths |
+| `CHECK_RPC_URL` | Publisher program, advised: second RPC provider whose loan events must match the first | `https://…` |
+| `REVIEWED_FILE` | Publisher program, optional: held loan notes an operator lets through, one "label reason" per line, and "label override address reason" for a payer on the screening list | file path |
 | `RELAYER_KEY_FILE`, `RELAYER_PORT`, `RELAYER_HOST` | Relayer program | file path, number, address |
 
 Key files must be readable by their owner only.

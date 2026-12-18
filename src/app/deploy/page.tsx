@@ -16,7 +16,7 @@ export default async function DeployPage() {
     <div className="wrap page">
       <h1>Deploy</h1>
       <p className="lede">
-        Eleven transactions from one wallet on {CHAIN.name} ({CHAIN.id}), about 17.4M gas together. Use a wallet that sends nothing else meanwhile: every address below is computed from its transaction count, and the last two contracts refuse to exist if one is off.
+        Eleven transactions from one wallet on {CHAIN.name} ({CHAIN.id}), about 17.5M gas together. Use a wallet that sends nothing else meanwhile: every address below is computed from its transaction count, and the last two contracts refuse to exist if one is off.
       </p>
       <DeployPanel />
     </div>

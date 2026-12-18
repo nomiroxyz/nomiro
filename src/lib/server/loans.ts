@@ -1,7 +1,7 @@
 import "server-only";
 import { decodeFunctionResult, encodeFunctionData, parseAbi, type Hex } from "viem";
 import { CONTRACTS, EXTERNAL, isDeployed } from "@/config/contracts";
-import { MORPHO_ABI } from "@/lib/abi";
+import { FLOWS_ABI, MORPHO_ABI } from "@/lib/abi";
 import { rpcBatch, rpcOn } from "@/lib/feeds/rpc";
 import { getEvents } from "@/lib/server/events";
 import type { LoanRow, LoanTable } from "@/lib/types";
@@ -30,19 +30,21 @@ async function load(): Promise<LoanTable> {
   for (let i = 0; i < pairs.length; i += PAIRS) {
     const part = pairs.slice(i, i + PAIRS);
     const calls = part.flatMap(([id, a]) =>
-      [encodeFunctionData({ abi: MORPHO_ABI, functionName: "position", args: [id, a] }), encodeFunctionData({ abi: MORPHO_ABI, functionName: "nonce", args: [a] }), encodeFunctionData({ abi: MORPHO_ABI, functionName: "isAuthorized", args: [a, CONTRACTS.flows as Hex] })].map((callData) => ({
-        target: EXTERNAL.morpho as Hex,
-        allowFailure: false,
-        callData,
-      })),
+      [
+        [EXTERNAL.morpho, encodeFunctionData({ abi: MORPHO_ABI, functionName: "position", args: [id, a] })],
+        [EXTERNAL.morpho, encodeFunctionData({ abi: MORPHO_ABI, functionName: "nonce", args: [a] })],
+        [EXTERNAL.morpho, encodeFunctionData({ abi: MORPHO_ABI, functionName: "isAuthorized", args: [a, CONTRACTS.flows as Hex] })],
+        [CONTRACTS.flows, encodeFunctionData({ abi: FLOWS_ABI, functionName: "credit", args: [id, a] })],
+      ].map(([target, callData]) => ({ target: target as Hex, allowFailure: false, callData: callData as Hex })),
     );
     const raw = await rpcOn<Hex>("rh", "eth_call", [{ to: MULTICALL, data: encodeFunctionData({ abi: ABI, functionName: "aggregate3", args: [calls] }) }, "latest"]);
     const out = decodeFunctionResult({ abi: ABI, functionName: "aggregate3", data: raw });
     part.forEach(([id, a], k) => {
-      const [, borrowShares, collateral] = decodeFunctionResult({ abi: MORPHO_ABI, functionName: "position", data: out[k * 3].returnData });
-      const nonce = decodeFunctionResult({ abi: MORPHO_ABI, functionName: "nonce", data: out[k * 3 + 1].returnData });
-      const on = decodeFunctionResult({ abi: MORPHO_ABI, functionName: "isAuthorized", data: out[k * 3 + 2].returnData });
-      rows.push([id, a, String(collateral), String(borrowShares), String(nonce), on ? 1 : 0]);
+      const [, borrowShares, collateral] = decodeFunctionResult({ abi: MORPHO_ABI, functionName: "position", data: out[k * 4].returnData });
+      const nonce = decodeFunctionResult({ abi: MORPHO_ABI, functionName: "nonce", data: out[k * 4 + 1].returnData });
+      const on = decodeFunctionResult({ abi: MORPHO_ABI, functionName: "isAuthorized", data: out[k * 4 + 2].returnData });
+      const credit = decodeFunctionResult({ abi: FLOWS_ABI, functionName: "credit", data: out[k * 4 + 3].returnData });
+      rows.push([id, a, String(collateral), String(borrowShares), String(nonce), on ? 1 : 0, String(credit)]);
     });
   }
   C.view = { block: Number(BigInt(head)), rows };

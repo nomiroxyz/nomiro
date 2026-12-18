@@ -7,9 +7,9 @@ export const metadata = pageMeta({ path: "/method", title: "How a loan works | N
 
 const GAS = [
   ["Deposit", "0.46M"],
-  ["Open a loan", "1.18M"],
-  ["Repay and take collateral out", "1.34M"],
-  ["Take collateral out only", "0.66M"],
+  ["Open a loan", "1.20M"],
+  ["Repay and take collateral out", "1.29M"],
+  ["Take collateral out only", "0.58M"],
   ["Cash out", "0.52M"],
 ];
 
@@ -61,6 +61,13 @@ export default function Method() {
           <p>The code of a deposit is public, so a stranger can make a second deposit with it, smaller or larger, even before yours lands. Yours stays fully usable. The copier loses his tokens, because only your key could spend that copy.</p>
           <p>Both deposits share one spending mark, though, so using the copy would make your real one unusable. Your key therefore derives its codes from the wallet that pays. A copy from another wallet never matches, and this app never lists, adds up or spends one. It also never uses a code twice, or one that is already on the chain. If you write your own software for these pools, do the same.</p>
         </Row>
+        <Row id="outside" title="Money that reaches a loan from outside">
+          <p>Morpho lets anyone add collateral to any loan, or repay any debt. The one-time address can also withdraw on Morpho directly. Nobody can forbid that, so two separate checks keep such money out of the pools.</p>
+          <p>The contract counts the collateral that came in through NomiroFlows. It lends only against that, and returns only that. It lowers the count when collateral is missing, for example after a liquidation. Someone else&apos;s collateral neither blocks nor changes closing your loan.</p>
+          <p>The contract cannot see collateral that left directly and was replaced before the next step, or who repaid a debt. So the publisher reads the loan&apos;s Morpho events. Later notes of that loan wait for a person at the team in two cases. The first: collateral left the loan directly or by liquidation, and somebody else put collateral in. The smaller of the two totals counts. The second: somebody repaid debt from outside NomiroFlows. Totals up to 1 USDG, 0.005 NVDA, 0.005 GOOGL, 0.001 SPY or 0.001 QQQ are ignored. Notes also wait when the events cannot be read completely. This check is only as good as the chain data the publisher receives.</p>
+          <p>As long as no collateral has left in one of those ways, a stranger who adds some cannot make your notes wait. A stranger who repays more than 1 USDG of your debt can, and that money is then yours. Repaying on Morpho yourself has the same effect. The team can let a waiting note through and records the reason. If a payer is on the screening list, that takes a second entry for that address. A waiting note can always leave in public through its exit address.</p>
+          <p>Collateral somebody else added belongs to the one-time address. It can be withdrawn only on Morpho directly, with the loan&apos;s one-time key from the Key and backup tab. That address needs a little ETH for gas, and the withdrawal is public.</p>
+        </Row>
         <Row id="losses" title="Ways to lose funds">
           <List
             items={[
@@ -90,7 +97,7 @@ export default function Method() {
             <tbody>
               <tr>
                 <td data-l="Role">Publisher, one key of the team</td>
-                <td data-l="Can">Approve deposits, delay them, or leave one out</td>
+                <td data-l="Can">Approve deposits and loan notes, delay them, or leave one out</td>
                 <td data-l="Cannot">Move funds, withdraw an approval, stop the exit right</td>
               </tr>
               <tr>
@@ -106,14 +113,14 @@ export default function Method() {
               <tr>
                 <td data-l="Role">NomiroFlows</td>
                 <td data-l="Can">Carry out a step you signed</td>
-                <td data-l="Cannot">Be owned or changed, or act on a loan without your signature</td>
+                <td data-l="Cannot">Be owned or changed, act on a loan without your signature, or turn somebody else&apos;s collateral into more notes than you put in</td>
               </tr>
             </tbody>
           </table>
           <p>Caps never apply to loan proceeds or returned collateral, so a full pool cannot trap a loan. The timelock contract{CONTRACTS.timelock ? <> is <Addr a={CONTRACTS.timelock} /></> : " is not deployed yet"}.</p>
         </Row>
         <Row id="screening" title="Screening">
-          <p>Before approving a public deposit, the publisher compares the paying address with a screening list. A flagged deposit is not approved. It can only leave through the exit right, back to the address that paid. Notes made by loan steps come from deposits that were already approved and are always approved.</p>
+          <p>Before approving a public deposit, the publisher compares the paying address with a screening list. A flagged deposit is not approved. It can only leave through the exit right, back to the address that paid. Notes made by loan steps are approved unless money may have come in <Link className="link" href="#outside">from outside</Link>. Then the publisher holds them and looks at who paid.</p>
         </Row>
         <Row id="fees" title="Fees">
           <p>NOMIRO takes {PARAMS.borrowFeeBps / 100}% of the USDG you borrow, once. The rate is fixed in the contract. Half goes to the team. Half is kept for buying and burning $NOMIRO, and waits in the contract until that token exists. The relayer takes its gas cost plus a margin. Interest goes to Morpho&apos;s lenders.</p>

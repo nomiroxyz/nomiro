@@ -69,7 +69,7 @@ async function load(): Promise<AllEvents> {
       fresh = fresh.concat(got.filter((l) => Number(BigInt(l.blockNumber)) > settled));
       C.upTo = Math.max(C.upTo, Math.min(to, settled));
       from = to + 1;
-      C.step = Math.min(1_000_000, C.step * 2);
+      C.step = Math.min(100_000, C.step * 2); // the official endpoint allows no more for several topics
     } catch (e) {
       // Too wide for this endpoint: try a smaller range, give up below 500 blocks.
       if (C.step <= 500) throw e;

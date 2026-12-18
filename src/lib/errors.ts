@@ -15,6 +15,7 @@ export const ERROR_WORDS: Record<string, string> = {
   OnlyOriginalDepositor: "Only the note's exit address can use the exit right.",
   Expired: "The step expired. Build it again.",
   HealthTooLow: "The loan would end below the health you asked for, so nothing was done.",
+  MoreThanCredit: "That is more than the collateral you put in from your private balance. Collateral somebody else added cannot become a private note.",
   NothingWithdrawn: "Nothing would be withdrawn.",
   FeeTooLarge: "The relay fee is larger than the amount.",
   BadIntentSignature: "The one-time key did not sign this step.",

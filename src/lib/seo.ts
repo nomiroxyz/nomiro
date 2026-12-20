@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BRAND, CHAIN, hasGithub } from "@/config/brand";
 
 /** Share image version: bump when src/app/opengraph-image.jpg changes. */
-export const OG_V = "1";
+export const OG_V = "2";
 export const OG_ALT = `${BRAND.name}: borrow USDG against stock tokens from a one-time address.`;
 export const HOME_TITLE = `${BRAND.name} | Borrow USDG against stock tokens from a one-time address`;
 export const HOME_DESCRIPTION = BRAND.description;

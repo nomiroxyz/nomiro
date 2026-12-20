@@ -64,7 +64,7 @@ export function SiteHeader() {
     <div ref={root}>
       <header className="hd">
         <Link href="/" aria-label="NOMIRO home" className="shrink-0">
-          <Wordmark height={18} />
+          <Wordmark height={22} />
         </Link>
         <nav className="hd-nav" aria-label="Main" data-open={open !== null} onPointerLeave={(e) => e.pointerType === "mouse" && later()}>
           {NAV.map((g, i) =>

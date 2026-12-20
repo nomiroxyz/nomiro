@@ -1,24 +1,25 @@
-/** N with its diagonal cut in the middle. Same path as scripts/make-assets.mjs. */
+/** The NOMIRO mark, an N cut from one folded band. 24 grid. Read by scripts/make-assets.mjs as well. */
+export const MARK = "M0 20.03L1.29 16.47H3.55L6.33 9.01L5.62 7.49L9.24 3.97L10.56 7.49L15.99 11.92L16.7 9.82L18.99 7.56H14.92L18.67 3.97H24L22.77 7.56H21.58L18.93 15.12L19.61 16.57L15.92 20.03L14.66 16.54L9.3 11.98L8.5 14.24L6.14 16.47H10.17L6.4 20.03Z";
+
+/** The NOMIRO lettering, 129 x 20. */
+export const WORD = "M27.4 19.64L26.04 18.9L25.18 17.9L24.68 16.44L24.68 14.61L27.71 4.84L28.59 3.17L29.5 2.17L31.89 0.64L34.53 0L44.03 0.05L45.85 0.67L47.11 1.67L47.95 3.6L47.68 6.54L44.68 15.58L43.94 16.95L42.91 18.04L40.72 19.43L38.35 20L29.12 20ZM46.16 19.95L52.41 0.1L58.76 0.07L61.48 8.78L69.5 0.1L76.4 0.12L72.36 13.75L70.21 19.98L64.56 19.88L67.85 9.12L60.72 16.8L57.76 16.71L55.42 9.14L51.98 19.86ZM73.29 20L73.77 17.83L79.4 0.14L85.2 0.02L85.11 1.03L79.12 19.88ZM82.05 19.98L88.26 0.1L102.05 0.05L104.11 0.67L105.23 1.62L105.97 3.08L106.13 4.65L104.8 9.21L103.46 10.84L102.15 11.81L100.55 12.51L98.57 12.91L101.98 19.98L95.58 19.93L91.98 12.94L90 13.08L87.73 19.95ZM108.54 19.67L107.14 18.9L106.23 17.95L105.63 16.49L105.58 15.04L108.52 5.3L109.43 3.56L110.74 2.08L112.84 0.67L115.92 0L125.01 0.05L126.99 0.72L128.04 1.6L128.9 3.2L129 5.61L126.11 14.99L125.01 16.9L123.94 18.07L121.77 19.43L119.43 20L110.14 20ZM20.21 19.95L14.61 19.95L9.38 9.12L5.78 19.86L0 19.93L6.25 0.07L11.98 0.17L17.02 11.12L17.52 10.21L20.62 0.14L26.4 0.07L25.25 4.49ZM100.05 6.13L99.83 5.35L98.97 4.84L92.7 4.84L91.58 8.16L98.16 8.33L99.45 7.52ZM31.89 15.06L37.23 15.13L39.16 13.99L39.76 12.79L41.5 6.92L41.5 5.82L41 5.11L40.21 4.84L35.54 4.84L34.27 5.25L33.44 5.94L32.91 6.9L30.88 13.56L31.05 14.42ZM112.48 14.87L113.32 15.16L118.07 15.16L119.71 14.44L120.48 13.46L122.48 7.11L122.63 6.21L122.29 5.37L121.29 4.84L116.35 4.87L114.89 5.56L114.18 6.63L112 13.17L111.98 14.2Z";
+const WORD_WIDTH = 129;
+
 export function Mark({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M5.6 3h5l2.2 6.6-3.3 1L3.9 21H0zM18.4 21h-5l-2.2-6.6 3.3-1L20.1 3H24z" />
+      <path d={MARK} />
     </svg>
   );
 }
 
-/** NOMIRO set in slanted strokes drawn for this site, 106 x 20. */
-export function Wordmark({ height = 20 }: { height?: number }) {
+/** Mark and lettering side by side, in the proportions of the brand banner. `height` is the height of the mark. */
+export function Wordmark({ height = 24 }: { height?: number }) {
+  const width = 53 + WORD_WIDTH;
   return (
-    <svg height={height} width={(height * 112) / 20} viewBox="0 0 112 20" fill="currentColor" role="img" aria-label="NOMIRO">
-      <g transform="skewX(-14) translate(4.4 0)">
-        <path d="M0 18.5V1.5h5.1l5 9.6V1.5H15v17h-5L5 8.8v9.7z" />
-        <path fillRule="evenodd" d="M23.6 1.2h4.8c4 0 6.4 2.3 6.4 6.2v5.2c0 3.9-2.4 6.2-6.4 6.2h-4.8c-4 0-6.4-2.3-6.4-6.2V7.4c0-3.9 2.4-6.2 6.4-6.2zm.7 4.2c-1.5 0-2.1.6-2.1 2v5.2c0 1.4.6 2 2.1 2h3.4c1.5 0 2.1-.6 2.1-2V7.4c0-1.4-.6-2-2.1-2z" />
-        <path d="M37 18.5V1.5h6.3l3 9.2 3-9.2h6.3v17h-4.8V7.4l-3.2 9.5h-2.6l-3.2-9.5v11.1z" />
-        <path d="M58 1.5h5v17h-5z" />
-        <path fillRule="evenodd" d="M65.500 18.500V1.500h10.600c3.600 0 5.700 1.900 5.700 5.300 0 2.400-1 4-2.900 4.800l3.400 6.900h-5.500l-3-6.300h-3.400v6.300zm4.900-10.300h4.800c1.100 0 1.600-.4 1.600-1.300s-.5-1.300-1.600-1.300h-4.800z" />
-        <path fillRule="evenodd" d="M90.100 1.200h4.800c4 0 6.400 2.300 6.400 6.200v5.200c0 3.900-2.400 6.200-6.400 6.200h-4.800c-4 0-6.400-2.300-6.400-6.200V7.400c0-3.900 2.400-6.200 6.400-6.200zm.7 4.200c-1.500 0-2.100.6-2.100 2v5.200c0 1.400.6 2 2.100 2h3.400c1.500 0 2.100-.6 2.100-2V7.400c0-1.400-.6-2-2.100-2z" />
-      </g>
+    <svg height={height} width={(height * width) / 29} viewBox={`0 0 ${width} 29`} fill="currentColor" role="img" aria-label="NOMIRO">
+      <path d={MARK} transform="scale(1.806) translate(0 -3.97)" />
+      <path d={WORD} fillRule="evenodd" transform="translate(53 4.5)" />
     </svg>
   );
 }

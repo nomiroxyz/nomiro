@@ -145,23 +145,32 @@ async function quote() {
 }
 
 // ------------------------------------------------------------------ brand
-/** The mark: an N whose diagonal is cut in the middle, where the link between the two sides is missing. 24 grid. */
-export const MARK = '<path d="M5.6 3h5l2.2 6.6-3.3 1L3.9 21H0zM18.4 21h-5l-2.2-6.6 3.3-1L20.1 3H24z" fill="currentColor"/>';
+const logo = fs.readFileSync(out("src/components/site/Logo.tsx"), "utf8");
+const path1 = (name) => logo.match(new RegExp(`export const ${name} = "([^"]+)"`))[1];
+const MARK = `<path d="${path1("MARK")}" fill="currentColor"/>`;
+
+/** Puts mark and lettering in place of the name at the foot of the share image. Headline and lines stay as they are. */
+async function share() {
+  const file = out("src/app/opengraph-image.jpg");
+  const lockup = `<rect x="440" y="530" width="320" height="70" fill="#f5f5f5"/><g transform="translate(509 548)"><path d="${path1("MARK")}" transform="scale(1.806) translate(0 -3.97)"/><path d="${path1("WORD")}" fill-rule="evenodd" transform="translate(53 4.5)"/></g>`;
+  const img = await sharp(fs.readFileSync(file)).composite([{ input: svg(1200, 630, lockup) }]).jpeg({ quality: 92 }).toBuffer();
+  fs.writeFileSync(file, img);
+}
 
 async function brand() {
-  const tile = (size, pad, r) => svg(size, size, `<rect width="${size}" height="${size}" rx="${r}" fill="#000"/><g transform="translate(${pad} ${pad}) scale(${(size - pad * 2) / 24})" color="#fff">${MARK}</g>`);
-  await sharp(tile(192, 40, 44)).png().toFile(out("src/app/icon.png"));
-  await sharp(tile(180, 38, 0)).png().toFile(out("src/app/apple-icon.png"));
-  await sharp(tile(512, 108, 0)).webp({ quality: 92 }).toFile(out("public/icon-512.webp"));
-  await sharp(tile(192, 40, 0)).webp({ quality: 92 }).toFile(out("public/icon-192.webp"));
-  const png = await sharp(tile(48, 8, 11)).png().toBuffer();
+  const tile = (size, pad, r) => svg(size, size, `<rect width="${size}" height="${size}" rx="${r}" fill="#f2f2f2"/><g transform="translate(${pad} ${pad}) scale(${(size - pad * 2) / 24})" color="#000">${MARK}</g>`);
+  await sharp(tile(192, 24, 44)).png().toFile(out("src/app/icon.png"));
+  await sharp(tile(180, 26, 0)).png().toFile(out("src/app/apple-icon.png"));
+  await sharp(tile(512, 80, 0)).webp({ quality: 92 }).toFile(out("public/icon-512.webp"));
+  await sharp(tile(192, 30, 0)).webp({ quality: 92 }).toFile(out("public/icon-192.webp"));
+  const png = await sharp(tile(48, 3, 10)).png().toBuffer();
   const head = Buffer.alloc(22);
   head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4); head.writeUInt8(48, 6); head.writeUInt8(48, 7);
   head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12); head.writeUInt32LE(png.length, 14); head.writeUInt32LE(22, 18);
   fs.writeFileSync(out("src/app/favicon.ico"), Buffer.concat([head, png]));
 }
 
-const jobs = { slides, basics, quote, brand };
+const jobs = { slides, basics, quote, brand, share };
 const want = process.argv.slice(2);
 for (const [name, run] of Object.entries(jobs)) if (!want.length || want.includes(name)) await run();
 console.log(fs.readdirSync(out("public/art")).map((f) => `${f} ${(fs.statSync(out(`public/art/${f}`)).size / 1024).toFixed(0)} KB`).join("\n"));

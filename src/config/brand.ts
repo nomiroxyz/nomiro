@@ -7,17 +7,17 @@ const CA: string = "TBA";
 
 /**
  * True once the domain serves this site. While false, pages carry noindex.
- * 18 Dec 2026: nomiro.xyz is not registered yet (whois), so false.
+ * Live since 19 Dec 2026.
  */
-export const DOMAIN_LIVE = false;
+export const DOMAIN_LIVE = true;
 
 export const isAddress = (v: string): v is `0x${string}` => /^0x[0-9a-fA-F]{40}$/.test(v);
 
 const NAME = "NOMIRO";
 const TICKER = "NOMIRO";
 const DOMAIN = "nomiro.xyz";
-/** X account of the project. Empty until it exists: hides X links, twitter:site and sameAs. */
-const X_HANDLE: string = "";
+/** X account of the project. Empty hides X links, twitter:site and sameAs. */
+const X_HANDLE: string = "nomiroxyz";
 
 export const BRAND = {
   name: NAME,
@@ -34,7 +34,7 @@ export const BRAND = {
   hasX: X_HANDLE.length > 0,
   xHandle: X_HANDLE ? `@${X_HANDLE}` : "",
   /** Public source repository. Empty hides the footer link, sameAs and the llms.txt line. */
-  github: "" as string,
+  github: "https://github.com/nomiroxyz/nomiro" as string,
   ca: CA,
 } as const;
 

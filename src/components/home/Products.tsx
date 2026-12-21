@@ -201,7 +201,7 @@ export function Products({ market }: { market?: MarketRow }) {
   const head = (
     <>
       <p className="eyebrow">What you can do</p>
-      <h2 className="h2 max-w-[420px]">Borrow and repay without naming your wallet</h2>
+      <h2 className="h2 max-w-[420px]">Borrow and repay from a one-time address</h2>
     </>
   );
   return (

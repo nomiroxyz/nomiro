@@ -3,7 +3,7 @@
 // every explorer link derive from it. Anything that is not a 0x + 40 hex address is treated as "not launched yet".
 
 /** Contract address of $NOMIRO on Robinhood Chain. "TBA" until the token exists. */
-const CA: string = "TBA";
+const CA: string = "0xF992c6099e7870734FEE7980f7910099B27B2693";
 
 /**
  * True once the domain serves this site. While false, pages carry noindex.

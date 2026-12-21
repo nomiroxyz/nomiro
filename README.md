@@ -12,7 +12,7 @@ This repository is the working code behind https://nomiro.xyz.
 - **The loan is public.** The one-time address, collateral, debt, liquidation price and every later step are visible to everyone. So are deposits and exits, with amount and time. Only the link between a deposit and its later use is not published, and in a small pool it can be guessed.
 - **Funds can be lost.** Loans can be liquidated. A lost key or passphrase cannot be replaced. The issuer of a stock token can pause it, block an address or burn a balance, also inside a pool. The contracts here are new code.
 - **There are roles.** A publisher key of the team approves public deposits against a screening list, and holds loan notes when money from outside may be in them. An owner can replace that key, change deposit caps and name the token for the burn once, each after a public wait that was set to 6 hours at deployment. That wait is not fixed: the owner can propose a shorter one, which itself waits the current time, and later changes then wait only the new time. The owner can change the timelock roles the same way. Nobody can pause, upgrade or move pool funds.
-- **Planned, not built:** several notes in one step, warnings while the page is closed, more relayers, a second approving team. Nothing in this repository promises a value for $NOMIRO, which does not exist yet.
+- **Planned, not built:** several notes in one step, warnings while the page is closed, more relayers, a second approving team. Nothing in this repository promises a value for $NOMIRO.
 
 ## Layout
 
@@ -120,7 +120,7 @@ The site offers to add it when you connect.
 
 ## Token
 
-$NOMIRO is the NOMIRO token on Robinhood Chain. Contract address: announced on https://nomiro.xyz at launch. It has no promised value. Concept: half of the borrow fee is set aside and sold for the token in a falling-price sale, and the token received is burned. The contract for this exists, and does nothing until the token is named in it. The first sale needs 25 USDG, which takes about 50,000 USDG of loans.
+$NOMIRO is the NOMIRO token on Robinhood Chain. Contract address: `0xF992c6099e7870734FEE7980f7910099B27B2693`. This is its only address; it is also shown on https://nomiro.xyz/token. It has no promised value. Concept: half of the borrow fee is set aside and sold for the token in a falling-price sale, and the token received is burned. The contract for this exists, and does nothing until the token is named in it. The first sale needs 25 USDG, which takes about 50,000 USDG of loans.
 
 ## Deploy your own
 

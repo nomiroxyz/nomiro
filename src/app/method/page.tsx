@@ -130,7 +130,7 @@ export default async function Method() {
           <p>Before approving a public deposit, the publisher compares the paying address with a screening list. A flagged deposit is not approved. It can only leave through the exit right, back to the address that paid. Notes made by loan steps are approved unless money may have come in <Link className="link" href="#outside">from outside</Link>. Then the publisher holds them and looks at who paid.</p>
         </Row>
         <Row id="fees" title="Fees">
-          <p>NOMIRO takes {PARAMS.borrowFeeBps / 100}% of the USDG you borrow, once. The rate is fixed in the contract. Half goes to the team. Half is kept for buying and burning $NOMIRO, and waits in the contract until that token exists. The relayer takes its gas cost plus a margin. Interest goes to Morpho&apos;s lenders.</p>
+          <p>NOMIRO takes {PARAMS.borrowFeeBps / 100}% of the USDG you borrow, once. The rate is fixed in the contract. Half goes to the team. Half is kept for buying and burning $NOMIRO, and waits in the contract until the token is named there. The relayer takes its gas cost plus a margin. Interest goes to Morpho&apos;s lenders.</p>
         </Row>
         <Row id="gas" title="Gas">
           <table className="tbl">

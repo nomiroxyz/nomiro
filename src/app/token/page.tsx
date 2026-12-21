@@ -33,7 +33,7 @@ export default async function Token() {
               "Until the token is named in the contract, this half just waits. Nobody can take it out.",
             ]}
           />
-          <p>The burn part is written and tested, but it does nothing until the token exists. A burn does not promise anything about the price.</p>
+          <p>The burn part is written and tested, but it does nothing until the token is named in the contract, which takes a public wait of its own. That has not happened yet. A burn does not promise anything about the price.</p>
         </Row>
         <Row title="What it does not do">
           <p>It gives no share of fees, no claim on the pools and no vote. It does not change a loan&apos;s limit or price.</p>

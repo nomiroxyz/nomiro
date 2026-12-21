@@ -9,8 +9,8 @@ export function CopyCa({ light = false }: { light?: boolean }) {
   const [done, setDone] = useState(false);
   return (
     <div className="ft-ca" style={light ? { background: "#ebebeb", color: "#000", marginTop: 0 } : undefined} data-testid="copy-ca">
-      <span className="min-w-0 flex-1 truncate">
-        {BRAND.symbol} address: {TOKEN.isLive ? <span className="mono">{BRAND.ca}</span> : "TBA"}
+      <span className="min-w-0 flex-1 py-1">
+        {BRAND.symbol} address: {TOKEN.isLive ? <span className="mono block break-all">{BRAND.ca}</span> : "TBA"}
       </span>
       <button
         type="button"

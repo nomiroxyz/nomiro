@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { Addr, List, Row } from "@/components/site/ui";
-import { CONTRACTS, EXTERNAL, PARAMS } from "@/config/contracts";
+import { CONTRACTS, depositsOpen, EXTERNAL, isDeployed, PARAMS } from "@/config/contracts";
+import { waitText } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
+import { getSnapshot } from "@/lib/server/markets";
+import { relayerUrl } from "@/lib/server/relayer";
 
+// The relayer and the current waiting time are read when the page is opened.
+export const dynamic = "force-dynamic";
 export const metadata = pageMeta({ path: "/method", title: "How a loan works | NOMIRO", description: "The steps of a NOMIRO loan, what stays public, every way to lose funds, and who can change what." });
 
 const GAS = [
@@ -13,7 +18,8 @@ const GAS = [
   ["Cash out", "0.52M"],
 ];
 
-export default function Method() {
+export default async function Method() {
+  const wait = (await getSnapshot())?.settingsDelay ?? null;
   return (
     <div className="wrap page">
       <h1>How a loan works</h1>
@@ -21,13 +27,13 @@ export default function Method() {
       <div className="rows mt-20">
         <Row id="steps" title="The steps">
           <p>First, your browser makes one random key. All note secrets, loan addresses and exit addresses come from it, so one encrypted backup covers them all.</p>
-          <p>Second, you deposit a stock token or USDG from any wallet. The pool stores a note: a code that only your key can spend. New deposits wait until the publisher approves them, at most once every {PARAMS.publishEveryMinutes} minutes.</p>
+          <p>Second, you deposit a stock token or USDG from any wallet. The pool stores a note: a code that only your key can spend. New deposits wait until the publisher approves them, at most once every {PARAMS.publishEveryMinutes} minutes.{isDeployed() && !depositsOpen() ? " That program is not running yet, so this site does not take deposits for now." : ""}</p>
           <p>Third, your browser proves that you own one approved note without saying which. In one transaction NomiroFlows takes it out of the pool, supplies it to Morpho Blue for a fresh one-time address, borrows USDG for that address and puts the USDG back into a pool as a new note.</p>
           <p>To close, a USDG note pays the debt and the collateral becomes a note again, also in one transaction.</p>
         </Row>
         <Row id="sender" title="Who sends the transaction">
           <p>The proof and the one-time key&apos;s signature fix every amount and address. The sender can refuse or delay a step and cannot change it. It is paid from the step itself.</p>
-          <p>You can also send a step from your own wallet. Everyone then sees that this wallet sent it.</p>
+          <p>You can also send a step from your own wallet. Everyone then sees that this wallet sent it.{relayerUrl() ? "" : " No relayer is set up for this site yet, so this is the only way for now."}</p>
           <p>Someone who sees a step before it lands can use up its two Morpho signatures. Opening then fails and nothing is spent. Repaying still goes through, and the collateral stays in the position. The stronger setting leaves the Morpho permission on, so there are no signatures to use up. With it on, NomiroFlows still does nothing without a new signature from your key.</p>
         </Row>
         <Row id="public" title="What stays public">
@@ -101,8 +107,8 @@ export default function Method() {
                 <td data-l="Cannot">Move funds, withdraw an approval, stop the exit right</td>
               </tr>
               <tr>
-                <td data-l="Role">Owner, after a 6 hour wait that everyone can see</td>
-                <td data-l="Can">Replace the publisher, change deposit caps, name the $NOMIRO token for the burn once</td>
+                <td data-l="Role">Owner, after a wait that everyone can see, set to {PARAMS.timelockSeconds / 3600} hours at deployment</td>
+                <td data-l="Can">Replace the publisher, change deposit caps, name the $NOMIRO token for the burn once, change the length of the wait and who holds the timelock roles</td>
                 <td data-l="Cannot">Pause, upgrade, change fees or markets, touch pools or loans</td>
               </tr>
               <tr>
@@ -117,7 +123,8 @@ export default function Method() {
               </tr>
             </tbody>
           </table>
-          <p>Caps never apply to loan proceeds or returned collateral, so a full pool cannot trap a loan. The timelock contract{CONTRACTS.timelock ? <> is <Addr a={CONTRACTS.timelock} /></> : " is not deployed yet"}.</p>
+          <p>Caps never apply to loan proceeds or returned collateral, so a full pool cannot trap a loan.</p>
+          <p>The wait is not fixed for good. The owner can propose a shorter one; that proposal waits like any other, and every change after it then waits only the new time. {CONTRACTS.timelock ? <>The timelock contract is <Addr a={CONTRACTS.timelock} />. {wait === null ? "Its current wait could not be read just now." : `Its wait now, read from the chain: ${waitText(wait)}.`}</> : "The timelock contract is not deployed yet."}</p>
         </Row>
         <Row id="screening" title="Screening">
           <p>Before approving a public deposit, the publisher compares the paying address with a screening list. A flagged deposit is not approved. It can only leave through the exit right, back to the address that paid. Notes made by loan steps are approved unless money may have come in <Link className="link" href="#outside">from outside</Link>. Then the publisher holds them and looks at who paid.</p>

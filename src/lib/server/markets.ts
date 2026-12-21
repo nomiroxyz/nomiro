@@ -1,7 +1,7 @@
 import "server-only";
 import { decodeFunctionResult, encodeFunctionData, type Abi } from "viem";
 import { ASSETS, CONTRACTS, EXTERNAL, MARKETS, assetBy, isDeployed } from "@/config/contracts";
-import { ERC20_ABI, IRM_ABI, MORPHO_ABI, ORACLE_ABI, POOL_ABI, VAULT_ABI } from "@/lib/abi";
+import { ERC20_ABI, IRM_ABI, MORPHO_ABI, ORACLE_ABI, POOL_ABI, TIMELOCK_ABI, VAULT_ABI } from "@/lib/abi";
 import { rpcBatch } from "@/lib/feeds/rpc";
 import type { MarketRow, PoolRow, Snapshot } from "@/lib/types";
 
@@ -54,7 +54,7 @@ async function load(): Promise<Snapshot> {
       { to: a.address, abi: ERC20_ABI, fn: "balanceOf", args: [CONTRACTS.pools[a.key]] },
       { to: CONTRACTS.vault, abi: VAULT_ABI, fn: "depositCap", args: [a.address] },
     );
-  if (deployed) calls.push({ to: CONTRACTS.vault, abi: VAULT_ABI, fn: "setSize" }, { to: CONTRACTS.vault, abi: VAULT_ABI, fn: "lastPublishedAt" });
+  if (deployed) calls.push({ to: CONTRACTS.vault, abi: VAULT_ABI, fn: "setSize" }, { to: CONTRACTS.vault, abi: VAULT_ABI, fn: "lastPublishedAt" }, { to: CONTRACTS.timelock, abi: TIMELOCK_ABI, fn: "getMinDelay" });
   const [head, r] = await Promise.all([rpcBatch<string>([{ method: "eth_blockNumber", params: [] }]), readBatch(calls)]);
   if (!head[0]) throw new Error("No block number.");
 
@@ -117,6 +117,7 @@ async function load(): Promise<Snapshot> {
     pools,
     setSize: deployed && r[tail] !== null ? Number(r[tail]) : null,
     lastPublishedAt: deployed && r[tail + 1] !== null ? Number(r[tail + 1]) : null,
+    settingsDelay: deployed && r[tail + 2] !== null ? Number(r[tail + 2]) : null,
   };
 }
 

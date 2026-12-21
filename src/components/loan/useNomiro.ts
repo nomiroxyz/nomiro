@@ -5,7 +5,7 @@ import { createWalletClient, encodeFunctionData, http, keccak256, stringToHex, t
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { useLocalStore } from "@/components/wallet/useLocalStore";
 import { CHAIN } from "@/config/brand";
-import { ASSETS, CONTRACTS, EXTERNAL, isDeployed, MARKETS, USDG, assetBy, type Asset } from "@/config/contracts";
+import { ASSETS, CONTRACTS, DEPOSITS_CLOSED, depositsOpen, EXTERNAL, isDeployed, MARKETS, USDG, assetBy, type Asset } from "@/config/contracts";
 import { storageKey } from "@/config/storage";
 import { ERC20_ABI, MORPHO_ABI, ORACLE_ABI, POOL_ABI, VAULT_ABI } from "@/lib/abi";
 import { read, readMany, waitForReceipt, type Read } from "@/lib/client";
@@ -74,6 +74,7 @@ export function useNomiro() {
   const [quoteError, setQuoteError] = useState("");
   const [phase, setPhase] = useState("");
   const deployed = isDeployed();
+  const open = depositsOpen();
 
   const refreshMarkets = useCallback(async () => {
     const r = await readMany(MARKETS.flatMap((m): Read[] => [{ to: EXTERNAL.morpho, abi: MORPHO_ABI, fn: "market", args: [m.id] }, { to: m.oracle, abi: ORACLE_ABI, fn: "price" }]));
@@ -383,6 +384,7 @@ export function useNomiro() {
 
   const deposit = (asset: Asset, amount: bigint) =>
     run(async () => {
+      if (!open) throw new Error(DEPOSITS_CLOSED);
       const { k } = need();
       if (!w.address) throw new Error("Connect a wallet first.");
       const payer = w.address as Hex;
@@ -409,6 +411,8 @@ export function useNomiro() {
 
   const borrow = (o: { note: Note; amount: bigint; borrowAssets: bigint; loan: Loan | null; market: string; minHealth: bigint }, how: Sender) =>
     run(async () => {
+      // Adding collateral protects a loan that exists, so it is never refused.
+      if (!open && (!o.loan || o.borrowAssets > 0n)) throw new Error(DEPOSITS_CLOSED);
       const { k } = need();
       const now = await fresh();
       const note = same(now.scan, o.note);
@@ -549,7 +553,7 @@ export function useNomiro() {
     if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("NOMIRO: a loan is close to liquidation", { body: "Add collateral or repay part of it." });
   }, [low]);
 
-  return { w, deployed, stored, saved, keys, events, found, loans, low, states, quote, quoteError, incomplete, scanning, scanError, phase, create, unlock: open_, restore, confirmBackup, lockNow, forget, rescan: () => rescan(), refreshQuote, deposit, borrow, repay, release, cashOut, leave };
+  return { w, deployed, open, stored, saved, keys, events, found, loans, low, states, quote, quoteError, incomplete, scanning, scanError, phase, create, unlock: open_, restore, confirmBackup, lockNow, forget, rescan: () => rescan(), refreshQuote, deposit, borrow, repay, release, cashOut, leave };
 }
 export type Nomiro = ReturnType<typeof useNomiro>;
 

@@ -4,7 +4,7 @@ import { Addr, List, Row } from "@/components/site/ui";
 import { BRAND, TOKEN, chartUrl } from "@/config/brand";
 import { CONTRACTS, EXTERNAL, PARAMS } from "@/config/contracts";
 import { ROUTER_ABI } from "@/lib/abi";
-import { units } from "@/lib/format";
+import { num, units } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
 import { readBatch } from "@/lib/server/markets";
 
@@ -29,7 +29,7 @@ export default async function Token() {
           <List
             items={[
               `Half of the ${PARAMS.borrowFeeBps / 100}% borrow fee is set aside in NomiroFeeRouter. Once the token is named there, anyone can buy that USDG with ${BRAND.symbol} in a falling-price sale, and the ${BRAND.symbol} is sent to an address nobody controls.`,
-              `A sale opens when at least ${PARAMS.minBurnLotUsdg} USDG has collected. The price asked falls by half every 6 hours until somebody takes it.`,
+              `A sale opens when at least ${PARAMS.minBurnLotUsdg} USDG has collected. That takes about ${num(PARAMS.minBurnLotUsdg / (PARAMS.borrowFeeBps / 10_000 / 2))} USDG of loans, so do not expect a first sale soon. The price asked falls by half every 6 hours until somebody takes it.`,
               "Until the token is named in the contract, this half just waits. Nobody can take it out.",
             ]}
           />

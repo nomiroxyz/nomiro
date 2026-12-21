@@ -1,9 +1,10 @@
 import { BRAND, CHAIN, TOKEN } from "@/config/brand";
 import circuits from "@/config/circuits.json";
-import { ASSETS, CONTRACTS, EXTERNAL, isDeployed, MARKETS, PARAMS, TEAM_PROOF } from "@/config/contracts";
+import { ASSETS, CONTRACTS, depositsOpen, EXTERNAL, isDeployed, MARKETS, PARAMS, PUBLISHER_LIVE, TEAM_PROOF } from "@/config/contracts";
 import creation from "@/lib/contracts/creation.json";
 import { allowPublic, tooMany } from "@/lib/guard";
 import { getSnapshot } from "@/lib/server/markets";
+import { relayerUrl } from "@/lib/server/relayer";
 import { ok } from "@/lib/server/respond";
 import { getStore } from "@/lib/server/store";
 
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
       what: BRAND.description,
       chain: { name: CHAIN.name, id: CHAIN.id },
       contracts: { deployed: isDeployed(), ...CONTRACTS, creationCodeSha256: Object.fromEntries(Object.entries(creation).map(([n, c]) => [n, c.sha256])) },
+      status: { depositsOpen: depositsOpen(), publisherLive: PUBLISHER_LIVE, relayerConfigured: Boolean(relayerUrl()) },
       external: EXTERNAL,
       markets: MARKETS,
       assets: ASSETS.map((a) => ({ ...a, cap: String(a.cap), min: String(a.min) })),
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
       token: { symbol: BRAND.symbol, exists: TOKEN.isLive, address: TOKEN.isLive ? BRAND.ca : null },
       powers: {
         publisher: "adds labels of real deposits to the approved set; cannot remove one, move funds or stop the exit right",
-        owner: "through a 6 hour timelock: replace the publisher, change deposit caps, name the token for the burn once",
+        owner: "after a public wait in the timelock (6 hours at deployment, now.settingsDelay is the current value in seconds): replace the publisher, change deposit caps, name the token for the burn once, change the length of the wait itself and the timelock roles. A shorter wait must first wait the current time; later changes then wait only the new time",
         relayer: "sends finished steps; cannot change them",
         nobody: "pause, upgrade, change fees or markets, move pool funds",
       },

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Hex } from "viem";
 import { explorerAddress, explorerTx, isAddress, shortAddress } from "@/config/brand";
-import { ASSETS, MARKETS, PARAMS, USDG, assetBy } from "@/config/contracts";
+import { ASSETS, DEPOSITS_CLOSED, MARKETS, PARAMS, USDG, assetBy } from "@/config/contracts";
 import { ERC20_ABI } from "@/lib/abi";
 import { explain, read } from "@/lib/client";
 import { parseUnits, pct, units, usd } from "@/lib/format";
@@ -69,6 +69,10 @@ export function LoanApp() {
         {!n.deployed ? (
           <p className="note note-warn mb-6" data-testid="not-deployed">
             The contracts are not deployed yet, so nothing can be deposited or borrowed. You can already make a key, save its backup and work out a loan with real market prices.
+          </p>
+        ) : !n.open ? (
+          <p className="note note-warn mb-6" data-testid="deposits-closed">
+            {DEPOSITS_CLOSED} You can already make a key, save its backup and work out a loan with real market prices.
           </p>
         ) : null}
         {n.low.length ? (
@@ -430,7 +434,7 @@ function Balance({ n, act, connect }: P & { connect: () => void }) {
           {notes.map((x) => (
             <NoteRow key={String(x.label)} n={n} x={x} act={act} />
           ))}
-          {!notes.length ? <p className="body">{n.scanning || !n.found ? (n.deployed ? "Reading every pool event in your browser." : "Nothing to read until the pools are deployed.") : "No notes yet. Make a deposit below."}</p> : null}
+          {!notes.length ? <p className="body">{n.scanning || !n.found ? (n.deployed ? "Reading every pool event in your browser." : "Nothing to read until the pools are deployed.") : (n.open ? "No notes yet. Make a deposit below." : "No notes yet.")}</p> : null}
         </div>
       </div>
       <form
@@ -459,14 +463,19 @@ function Balance({ n, act, connect }: P & { connect: () => void }) {
         </p>
         <div>
           {n.w.address ? (
-            <button type="submit" className="btn btn-black" disabled={!n.deployed || Boolean(n.phase) || !n.found || !amount || Boolean(problem) || !n.w.onChain} data-testid="deposit">
-              {n.w.onChain ? "Deposit" : "Switch to Robinhood Chain first"}
+            <button type="submit" className="btn btn-black" disabled={!n.deployed || !n.open || Boolean(n.phase) || !n.found || !amount || Boolean(problem) || !n.w.onChain} data-testid="deposit">
+              {n.deployed && !n.open ? "Deposits are not open yet" : n.w.onChain ? "Deposit" : "Switch to Robinhood Chain first"}
             </button>
           ) : (
             <button type="button" className="btn btn-black" onClick={connect}>
               Connect a wallet
             </button>
           )}
+          {n.deployed && !n.open ? (
+            <p className="small mt-3 text-muted" data-testid="deposit-why">
+              {DEPOSITS_CLOSED}
+            </p>
+          ) : null}
         </div>
       </form>
     </div>
@@ -520,7 +529,7 @@ const LEVELS = [
 function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void }) {
   const [key, setKey] = useState("nvda");
   const [label, setLabel] = useState("");
-  const [c, setC] = useState("");
+  const [typed, setC] = useState<string | null>(null);
   const [b, setB] = useState("");
   const [loanNo, setLoanNo] = useState(-1);
   const [how, setHow] = useHow(n);
@@ -530,6 +539,8 @@ function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void 
   const notes = (n.found?.notes ?? []).filter((x) => x.asset === key && x.approved);
   const waiting = (n.found?.notes ?? []).filter((x) => x.asset === key && !x.approved).length;
   const note = pick(notes, label);
+  // With no note to spend, one share is filled in as an example, so the health buttons answer right away.
+  const c = typed ?? (note ? "" : "1");
   const loan = n.loans.find((l) => l.index === loanNo && l.market === key) ?? null;
   const amount = parseUnits(c, asset.decimals) ?? 0n;
   const add = parseUnits(b, 6) ?? 0n;
@@ -545,8 +556,9 @@ function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void 
   const fee = (add * BigInt(PARAMS.borrowFeeBps)) / 10_000n;
   const relay = how.via === "relay" && n.quote ? feeIn(n.quote.fees.open, null) : 0n;
   const out = add - fee - relay;
+  const closed = n.deployed && !n.open && (!loan || add > 0n);
   const problem =
-    amount === 0n && !c
+    (amount === 0n && !c) || (typed === null && !b)
       ? ""
       : amount === 0n
         ? "Enter the collateral."
@@ -564,7 +576,7 @@ function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void 
       className="grid gap-5"
       onSubmit={(e) => {
         e.preventDefault();
-        act(() => n.borrow({ note: note!, amount, borrowAssets: add, loan, market: key, minHealth: health === null ? 0n : (health * 97n) / 100n }, how).then((r) => (setB(""), setC(""), r)));
+        act(() => n.borrow({ note: note!, amount, borrowAssets: add, loan, market: key, minHealth: health === null ? 0n : (health * 97n) / 100n }, how).then((r) => (setB(""), setC(null), r)));
       }}
     >
       <h2 className="h3">{ready ? "Open a loan" : "Work out a loan"}</h2>
@@ -579,7 +591,7 @@ function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void 
         <p className="note" data-testid="need-note">
           {waiting ? `Your ${asset.symbol} is waiting for approval.` : `You have no ${asset.symbol} in your private balance.`}{" "}
           <button type="button" className="link" onClick={() => go("balance")}>
-            {waiting ? "See your balance" : "Deposit first"}
+            {waiting ? "See your balance" : n.open ? "Deposit first" : "See your private balance"}
           </button>
         </p>
       ) : null}
@@ -627,9 +639,14 @@ function Open({ n, act, ready, go }: P & { ready: boolean; go: (t: Tab) => void 
       {problem ? <p className="small text-[#8c1d18]">{problem}</p> : null}
       {ready ? (
         <div>
-          <button type="submit" className="btn btn-black" disabled={!note || amount === 0n || Boolean(problem) || !canSend(n, how)} data-testid="open">
+          <button type="submit" className="btn btn-black" disabled={!note || amount === 0n || Boolean(problem) || closed || !canSend(n, how)} data-testid="open">
             {loan ? (add === 0n ? "Add collateral" : "Borrow more") : "Open the loan"}
           </button>
+          {closed ? (
+            <p className="small mt-3 text-muted" data-testid="open-why">
+              {DEPOSITS_CLOSED}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </form>
@@ -818,7 +835,7 @@ function CashOut({ n, act }: P) {
 
 function Side({ n }: { n: Nomiro }) {
   const crowd = n.found?.crowd;
-  const count = (k: string) => crowd?.[k] ?? (n.events ? n.events.notes.filter((x) => x[0] === k).length : null);
+  const count = (k: string) => (crowd ? (crowd[k] ?? 0) : null);
   return (
     <aside className="grid gap-4">
       <div className="box">

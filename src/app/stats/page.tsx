@@ -1,5 +1,5 @@
 import { Row } from "@/components/site/ui";
-import { CONTRACTS, MARKETS, USDG, assetBy } from "@/config/contracts";
+import { CONTRACTS, MARKETS, USDG, assetBy, depositsOpen, isDeployed } from "@/config/contracts";
 import { explorerAddress, shortAddress } from "@/config/brand";
 import { num, pct, units, usd, usdShort } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
@@ -56,7 +56,7 @@ export default async function Stats() {
         </tbody>
       </table>
       <h2 className="h2 mt-20">Pools</h2>
-      <p className="body mt-4 max-w-[620px]">The number of approved deposits is the most people you can hide among. The real number is lower when one person made several, or when your amount stands out.</p>
+      <p className="body mt-4 max-w-[620px]">The number of approved deposits is the most people you can hide among. The real number is lower when one person made several, or when your amount stands out.{isDeployed() && !depositsOpen() ? " The pools are live. Deposits are not open yet." : ""}</p>
       <table className="tbl stack mt-8" data-testid="pools">
         <thead>
           <tr>
@@ -73,8 +73,8 @@ export default async function Stats() {
             return (
               <tr key={p.key}>
                 <td data-l="Pool">{a.symbol}</td>
-                <td data-l="Approved deposits" className="r">{p.approved ?? 0}</td>
-                <td data-l="Held" className="r">{units(p.held ?? "0", a.decimals, 4)}</td>
+                <td data-l="Approved deposits" className="r">{p.pool && p.approved === null ? "Not read" : (p.approved ?? 0)}</td>
+                <td data-l="Held" className="r">{p.pool && p.held === null ? "Not read" : units(p.held ?? "0", a.decimals, 4)}</td>
                 <td data-l="Launch cap" className="r">{units(p.cap ?? a.cap, a.decimals, 4)}</td>
                 <td data-l="Contract" className="r">
                   {p.pool ? (
@@ -92,7 +92,7 @@ export default async function Stats() {
       </table>
       <div className="rows mt-20">
         <Row title="Last approval">
-          <p>{s?.lastPublishedAt ? `${new Date(s.lastPublishedAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC, ${num(s.setSize)} deposits approved in total` : "None yet"}</p>
+          <p>{s?.lastPublishedAt ? `${new Date(s.lastPublishedAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC, ${num(s.setSize)} deposits approved in total` : isDeployed() && s?.lastPublishedAt !== 0 ? "Not read" : "None yet"}</p>
         </Row>
         <Row title="Same numbers as JSON">
           <p>

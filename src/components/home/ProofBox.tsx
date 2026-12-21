@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { EXTERNAL, MARKETS, TEAM_PROOF, assetBy } from "@/config/contracts";
+import { EXTERNAL, MARKETS, TEAM_PROOF, assetBy, depositsOpen, isDeployed } from "@/config/contracts";
 import { explorerAddress, explorerTx, shortAddress } from "@/config/brand";
 import { MORPHO_ABI, ORACLE_ABI } from "@/lib/abi";
 import { readMany } from "@/lib/client";
-import { units, usd } from "@/lib/format";
+import { usd } from "@/lib/format";
+import { teamLines } from "@/lib/team";
 
 type Out = { at: string; lines: string[] };
 
@@ -30,7 +31,7 @@ export function ProofBox() {
       if (!params || !pos || !state) throw new Error("The chain did not answer. Try again.");
       const [price] = (await readMany([{ to: params[2], abi: ORACLE_ABI, fn: "price" }])) as [bigint | null];
       const lines = team
-        ? [`Collateral ${units(pos[2], asset.decimals)} ${asset.symbol}`, `Debt ${units(state[3] === 0n ? 0n : (pos[1] * (state[2] + 1n)) / (state[3] + 1_000_000n), 6, 2)} USDG`]
+        ? teamLines(team, { collateral: pos[2], debt: state[3] === 0n ? 0n : (pos[1] * (state[2] + 1n)) / (state[3] + 1_000_000n) }, asset)
         : [`Collateral token ${params[1].toLowerCase() === asset.address.toLowerCase() ? `is the ${asset.symbol} token this site uses` : "does not match"}`, `Loan limit ${Number(params[4]) / 1e16}%`];
       lines.push(`Price now ${price === null ? "not read" : usd(Number(price) / 1e24)}`);
       setOut({ at: new Date().toLocaleTimeString(), lines });
@@ -55,10 +56,18 @@ export function ProofBox() {
               <a className="link" href={explorerTx(team.fundingTx)} target="_blank" rel="noreferrer">
                 this transaction
               </a>
+              {team.closingTx ? (
+                <>
+                  , and the loan was repaid and closed in{" "}
+                  <a className="link" href={explorerTx(team.closingTx)} target="_blank" rel="noreferrer">
+                    this one
+                  </a>
+                </>
+              ) : null}
               .
             </>
           ) : (
-            `No NOMIRO loan exists yet, because the contracts are not deployed. Until then this button reads the ${asset.symbol} market they will use.`
+            `${!isDeployed() ? "No NOMIRO loan exists yet, because the contracts are not deployed." : !depositsOpen() ? "The contracts are live, but deposits are not open yet, so no NOMIRO loan has been opened." : "The team has not opened its own example loan yet."} Until then this button reads the ${asset.symbol} market the contracts ${isDeployed() ? "use" : "will use"}.`
           )}
         </p>
       </div>

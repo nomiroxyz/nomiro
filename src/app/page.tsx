@@ -8,8 +8,8 @@ import { Markets } from "@/components/home/Markets";
 import { Products } from "@/components/home/Products";
 import { ProofBox } from "@/components/home/ProofBox";
 import { Scene } from "@/components/home/Scene";
-import { ASSETS, MARKETS, USDG } from "@/config/contracts";
-import { num, usdShort } from "@/lib/format";
+import { ASSETS, MARKETS, USDG, depositsOpen, isDeployed } from "@/config/contracts";
+import { num, usdShort, waitText } from "@/lib/format";
 import { HOME_DESCRIPTION, HOME_TITLE, pageMeta } from "@/lib/seo";
 import { getSnapshot } from "@/lib/server/markets";
 
@@ -46,13 +46,14 @@ export default async function Home() {
   const snap = await getSnapshot();
   const by = new Map(snap?.markets.map((m) => [m.key, m]));
   const available = snap?.markets.reduce<number | null>((s, m) => (m.available === null || s === null ? null : s + m.available), 0) ?? null;
-  const notes = snap?.deployed ? snap.pools.reduce((s, p) => s + (p.approved ?? 0), 0) : null;
+  const notes = snap?.deployed ? snap.pools.reduce<number | null>((s, p) => (p.approved === null || s === null ? null : s + p.approved), 0) : null;
+  const soon = isDeployed() && !depositsOpen();
   return (
     <>
       <section className="hero">
         <HeroLines />
         <h1>Borrow from a one-time address</h1>
-        <p className="hero-sub">USDG loans against stock tokens, opened from your private balance.</p>
+        <p className="hero-sub">USDG loans against stock tokens, opened from your private balance.{soon ? <span className="block">Deposits are not open yet.</span> : null}</p>
         <div className="hero-cta">
           <Link href="/loan" className="btn btn-black">
             Open a loan
@@ -108,12 +109,12 @@ export default async function Home() {
             <dd>{usdShort(available)}</dd>
           </div>
           <div className="stat flex flex-col-reverse justify-end">
-            <dt className="small">{notes === null ? "Pool deposits. The pools are not deployed yet" : "Pool deposits approved for private use. Fewer means easier to guess"}</dt>
-            <dd>{notes === null ? "None yet" : num(notes)}</dd>
+            <dt className="small">{!isDeployed() ? "Pool deposits. The pools are not deployed yet" : soon ? "Pool deposits approved for private use. The contracts are live, deposits are not open yet" : "Pool deposits approved for private use. Fewer means easier to guess"}</dt>
+            <dd>{!isDeployed() ? "None yet" : notes === null ? "Not read" : num(notes)}</dd>
           </div>
           <div className="stat flex flex-col-reverse justify-end">
-            <dt className="small">Wait before any setting can change, fixed in the contract</dt>
-            <dd>6 hours</dd>
+            <dt className="small">Public wait before a setting changes. The owner can change it too, after the same wait</dt>
+            <dd>{waitText(snap?.settingsDelay)}</dd>
           </div>
         </dl>
         <ProofBox />
@@ -147,7 +148,7 @@ export default async function Home() {
             </article>
             <article className="acc">
               <h3 className="h3">Any sender</h3>
-              <p className="body mt-3 max-w-[290px]">The proof fixes every amount and address, so whoever sends the transaction cannot change it. The sender is paid from the loan.</p>
+              <p className="body mt-3 max-w-[290px]">The proof fixes every amount and address, so whoever sends the transaction cannot change it. A relayer is paid from the loan. If you send it from your own wallet, everyone sees that wallet.</p>
               <Link href="/method#sender" className="more mt-3">
                 Who can send it <Chevron />
               </Link>
@@ -183,7 +184,7 @@ export default async function Home() {
           <div className="cta">
             <p className="eyebrow">Borrowers</p>
             <h3 className="h3 mt-12">Open a loan</h3>
-            <p className="body mt-3 max-w-[370px]">Make a key, save the backup, put a stock token in and choose how much USDG to borrow.</p>
+            <p className="body mt-3 max-w-[370px]">Make a key, save the backup, put a stock token in and choose how much USDG to borrow.{soon ? " Deposits are not open yet; the key, the backup and the loan calculator already work." : ""}</p>
             <Link href="/loan" className="btn btn-black btn-sm mt-auto">
               Open a loan
             </Link>

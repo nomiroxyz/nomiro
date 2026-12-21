@@ -33,3 +33,11 @@ export const ago = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 90 ? `${s} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 };
+
+/** A waiting time in words: 21600 gives "6 hours". */
+export function waitText(seconds: number | null | undefined) {
+  if (seconds === null || seconds === undefined) return "Not read";
+  if (seconds === 0) return "None";
+  const [n, unit] = seconds % 3600 === 0 ? [seconds / 3600, "hour"] : seconds % 60 === 0 ? [seconds / 60, "minute"] : [seconds, "second"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}

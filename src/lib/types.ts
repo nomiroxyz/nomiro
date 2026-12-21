@@ -14,7 +14,7 @@ export type MarketRow = {
   borrowRate: number | null;
 };
 export type PoolRow = { key: string; symbol: string; pool: string; notes: number | null; approved: number | null; held: string | null; cap: string | null };
-export type Snapshot = { block: number; readAt: number; deployed: boolean; markets: MarketRow[]; pools: PoolRow[]; setSize: number | null; lastPublishedAt: number | null };
+export type Snapshot = { block: number; readAt: number; deployed: boolean; markets: MarketRow[]; pools: PoolRow[]; setSize: number | null; lastPublishedAt: number | null; /** Seconds a change of a setting waits in NomiroTimelock now. */ settingsDelay: number | null };
 /** [market id, one-time address, collateral, borrow shares, Morpho signature counter, 1 when NomiroFlows is authorised, part of the
  * collateral that came in through NomiroFlows] */
 export type LoanRow = [string, string, string, string, string, 0 | 1, string];

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copies the creation bytecode of every contract in the deployment from the forge build (contracts/out) into
 // src/lib/contracts/creation.json, with the sha256 of each. The two Poseidon libraries already exist on Robinhood Chain at their
-// deterministic addresses, so they are linked here and not deployed again. Used by /deploy, the local deploy script and verify-deployment.
+// deterministic addresses, so they are linked here and not deployed again. Used by the local deploy script and verify-deployment.
 //   node scripts/contracts-artifacts.mjs            write
 //   node scripts/contracts-artifacts.mjs --check    write nothing; exit 1 if the committed file differs from the build
 import { createHash } from "node:crypto";

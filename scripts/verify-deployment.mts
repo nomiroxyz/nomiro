@@ -1,5 +1,5 @@
 // Compares a deployment with this repository, using only the chain:
-//   npm run verify-deployment -- --file deployment.json     (the JSON printed by /deploy; without it: DEPLOYED in the source)
+//   npm run verify-deployment -- --file deployment.json     (same keys as DEPLOYED; without it: DEPLOYED in the source)
 // For each of the eleven contracts: the creation transaction exists and succeeded, created the expected address, and carried this
 // repository's creation code with exactly the constructor arguments that plan() computes. Then the contracts' own getters are read.
 // The team's addresses (owner, treasury, publisher) are read from the chain and printed, because only the team can say if they are right.

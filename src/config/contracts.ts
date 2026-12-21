@@ -1,9 +1,10 @@
 import { isAddress } from "@/config/brand";
 
 /*
- * Addresses. DEPLOYED is the only place to edit after a deployment; while a value is empty the site says the contract is not
- * deployed and turns the steps that need it off. NEXT_PUBLIC_DEPLOYMENT lets a local end-to-end build point at a test chain:
- * a JSON object with the same keys, read only when the configured RPC is on this machine.
+ * Addresses. DEPLOYED holds the contracts created on Robinhood Chain on 21 Dec 2026; `npm run verify-deployment` compares them with
+ * this repository. A copy of this project with empty values says "not deployed" and turns off every step that needs a contract.
+ * NEXT_PUBLIC_DEPLOYMENT lets a local end-to-end build point at a test chain: a JSON object with the same keys, read only when the
+ * configured RPC is on this machine.
  */
 
 type Deployment = {
@@ -20,15 +21,33 @@ type Deployment = {
 };
 
 export const DEPLOYED: Deployment = {
-  vault: "",
-  flows: "",
-  feeRouter: "",
-  timelock: "",
-  withdrawalVerifier: "",
-  commitmentVerifier: "",
-  pools: {},
-  fromBlock: 0,
-  deployTxs: [],
+  vault: "0xfE3F3998199dcA333656d53a99237a28699E930C",
+  flows: "0x6eb29c3006BBdC03740Ff91079F1C9a69Fd192F8",
+  feeRouter: "0xc42E9CD77A52cd1a19aC4B2D628850B2DA32CcC5",
+  timelock: "0xBb6381A924a25AB4BF9149Ff68aa589fC44232b2",
+  withdrawalVerifier: "0xDaa02cf2c680C7D4e839D2b98646B9250157a6fC",
+  commitmentVerifier: "0xbCE0eB2EAe96915834449F9494F151410d996547",
+  pools: {
+    usdg: "0x74cfDAF2cd4424629c1FF07dEE834175212c66DC",
+    nvda: "0xBc26f0B0C67fF663E82f10147B92850e73D11d56",
+    googl: "0x352F42E443A52fF23bcb444f61efF9bBd822a38d",
+    spy: "0x991025C33b2F284F12AfcA6d6BE48035f58Db87E",
+    qqq: "0x8860a8A8C5be5cD6769A16EFE8DfE402B04C8D06",
+  },
+  fromBlock: 143_297_371,
+  deployTxs: [
+    "0xbbcd554c9a05d6ffb46d60dc8221d470e87862d4ff5fa934e940c4024fa3d33c",
+    "0xdcd5e593cf9e8f074fac3cba6b54bc55efdfd4926bf7e1c933bb4e38074bc325",
+    "0x309fd771edb2809fc3790a980211a54c59b9fefc2bc376e54b6a33a602e81578",
+    "0xa0364356e70663eae0ba2e2e5ea535fe4b0a3d7fc33b4d1be0b5885d4771fb6f",
+    "0x56a2f9933a759e40d5a48ffbe832669dc408a54f1fbf284f1ffd8b67dd63f3e3",
+    "0xdbd8b9ddb76e0cf1edf4a892f580e5ce9d022c47ee058b18bb0f1f12b76e4ff5",
+    "0x935f238e7942273f6f7f9ce1811c6f87a6ac22937df936398e402be8264b03d2",
+    "0x404c49cfa654d59304f2717318dca0a2ddb4e64af40b2c1f2f5c3b0360915429",
+    "0xee9c9fbc08dc4f1a90a918fa0079ef05a65100550d481bc4eb49607f5ec4a321",
+    "0x1d949de460e1b918b6be91cedbdcb30af6d480d949a78fde951562e0169176bc",
+    "0x71777ec0cfa15ec8b515c4f4c24235adbe077cda010699d2dda7d1253a573092",
+  ],
 };
 
 const LOCAL_RPC = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(process.env.NEXT_PUBLIC_ROBINHOOD_RPC_URL ?? "");
@@ -41,11 +60,24 @@ function override(): Partial<Deployment> {
   }
 }
 
-export const CONTRACTS: Deployment = { ...DEPLOYED, ...override() };
+const TEST_CHAIN = override();
+export const CONTRACTS: Deployment = { ...DEPLOYED, ...TEST_CHAIN };
 export const isDeployed = () => isAddress(CONTRACTS.vault) && isAddress(CONTRACTS.flows);
 
-/** Transactions of the team's own one-time address, shown on the home page and /evidence. Empty until they exist. */
-export const TEAM_PROOF: { oneTime: string; marketId: string; fundingTx: string; label: string }[] = [];
+/**
+ * Set to true when the publisher program (keeper/publisher.mts, with --send --loop) is running, and not before: a deposit that nobody
+ * approves can only leave in public. While false, the site refuses deposits and new borrowing and says why. Repaying, taking
+ * collateral out, adding collateral to a loan, cashing out and the exit right never depend on it.
+ */
+export const PUBLISHER_LIVE: boolean = false;
+/** A local test chain runs its own publisher, so the browser test can deposit there. */
+export const depositsOpen = () => isDeployed() && (PUBLISHER_LIVE || Boolean(TEST_CHAIN.vault));
+export const DEPOSITS_CLOSED = "Deposits are not open yet. The contracts are live and verified; deposits open when the program that approves them is running.";
+
+/** `closingTx` is added when the loan has been repaid and its collateral taken out. */
+export type TeamLoan = { oneTime: string; marketId: string; fundingTx: string; closingTx?: string; label: string };
+/** The team's own loan, shown on the home page and /evidence. Empty until it exists. */
+export const TEAM_PROOF: TeamLoan[] = [];
 
 /** Existing contracts this product uses. Checked on chain 18 Dec 2026, block 140824270 (see /evidence). */
 export const EXTERNAL = {

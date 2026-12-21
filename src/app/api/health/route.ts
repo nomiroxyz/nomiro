@@ -1,5 +1,5 @@
 import { CHAIN } from "@/config/brand";
-import { isDeployed } from "@/config/contracts";
+import { depositsOpen, isDeployed, PUBLISHER_LIVE } from "@/config/contracts";
 import { rpcBatch } from "@/lib/feeds/rpc";
 import { allowPublic, tooMany } from "@/lib/guard";
 import { cacheGet, cacheSet } from "@/lib/server/cache";
@@ -24,5 +24,5 @@ export async function GET(request: Request) {
       // unreachable: reported as nulls
     }
   }
-  return ok({ ok: p.chainId === CHAIN.id, chainId: p.chainId, expectedChainId: CHAIN.id, latestBlock: p.block, contractsDeployed: isDeployed(), relayerConfigured: Boolean(relayerUrl()), commit: process.env.VERCEL_GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.NEXT_PUBLIC_COMMIT || null, proof: "/api/proof" });
+  return ok({ ok: p.chainId === CHAIN.id, chainId: p.chainId, expectedChainId: CHAIN.id, latestBlock: p.block, contractsDeployed: isDeployed(), publisherLive: PUBLISHER_LIVE, depositsOpen: depositsOpen(), relayerConfigured: Boolean(relayerUrl()), commit: process.env.VERCEL_GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.NEXT_PUBLIC_COMMIT || null, proof: "/api/proof" });
 }

@@ -8,10 +8,10 @@ Borrow USDG against your stock tokens on Robinhood Chain from an address that is
 
 This repository is the working code behind https://nomiro.xyz.
 
-- **The contracts are not deployed.** They are written and tested against a fork of Robinhood Chain. Until they are deployed, the site shows real market data, makes keys and backups, and works out loans. It cannot take a deposit.
+- **The contracts are live, deposits are not open.** All eleven contracts are deployed on Robinhood Chain and verified on the explorer. The publisher program that approves deposits is not running yet, and neither is the relayer, so the site refuses deposits and new loans and says why. Nobody has borrowed through NOMIRO yet. The site already shows real market data, makes keys and backups, and works out loans.
 - **The loan is public.** The one-time address, collateral, debt, liquidation price and every later step are visible to everyone. So are deposits and exits, with amount and time. Only the link between a deposit and its later use is not published, and in a small pool it can be guessed.
 - **Funds can be lost.** Loans can be liquidated. A lost key or passphrase cannot be replaced. The issuer of a stock token can pause it, block an address or burn a balance, also inside a pool. The contracts here are new code.
-- **There are roles.** A publisher key of the team approves public deposits against a screening list, and holds loan notes when money from outside may be in them. An owner can replace that key, change deposit caps and name the token for the burn once, each after a public wait of 6 hours. Nobody can pause, upgrade or move pool funds.
+- **There are roles.** A publisher key of the team approves public deposits against a screening list, and holds loan notes when money from outside may be in them. An owner can replace that key, change deposit caps and name the token for the burn once, each after a public wait that was set to 6 hours at deployment. That wait is not fixed: the owner can propose a shorter one, which itself waits the current time, and later changes then wait only the new time. The owner can change the timelock roles the same way. Nobody can pause, upgrade or move pool funds.
 - **Planned, not built:** several notes in one step, warnings while the page is closed, more relayers, a second approving team. Nothing in this repository promises a value for $NOMIRO, which does not exist yet.
 
 ## Layout
@@ -47,15 +47,16 @@ forge test --no-match-path 'test/NomiroFork.t.sol'
 
 ### What was checked for this snapshot
 
-18 December 2026, Node.js 25.8 and forge 1.5.1:
+21 December 2026, Node.js 25.8 and forge 1.5.1:
 
-- `npm run typecheck` and lint: no errors. `npm test`: 60 pass, 0 fail. `npm run build`: finishes.
+- `npm run typecheck` and lint: no errors. `npm test`: 64 pass, 0 fail. `npm run build`: finishes.
 - `forge test`: 91 pass, 0 fail (unit, fuzz, hostile and invariant suites, with real proofs). The 4 fork tests against the live chain also pass.
 - `scripts/e2e-browser.mjs` on a local fork: 56 checks pass. It makes a key, deposits, opens two loans, repays, cashes out, restores from the backup and uses the exit right, and it records every request the browser makes.
 - `scripts/e2e-keeper.mts` on a local fork: 20 checks pass. The relayer refuses steps that would not pay it. The publisher holds notes that money from outside may be in, and every loan note when events are missing or a block is reorganised.
-- `scripts/e2e-deploy.mjs` on a local fork: the deploy page creates all eleven contracts, and `verify-deployment` passes on the result.
+- `npm run verify-deployment` against the live chain: all checks pass for the eleven contracts below.
+- The normal build on a fork of the live chain, with deposits closed: the site refuses a deposit without asking the wallet, while cashing out and the exit right work.
 
-Not run: anything on the live network, since the contracts are not deployed. Phones and browsers other than Chrome were not tested with real proofs, and no outside party has reviewed the contracts.
+Not run: a deposit or a loan on the live network, since deposits are not open. Phones and browsers other than Chrome were not tested with real proofs, and no outside party has reviewed the contracts.
 
 ## Look at the site
 
@@ -69,13 +70,21 @@ Open http://localhost:7340. Market data, key creation and the loan calculator wo
 
 ## Contracts
 
+Deployed on Robinhood Chain (4663) on 21 December 2026, in blocks from 143297371. The source of all eleven is verified on the explorer.
+
 | Contract | What it does | Address |
 |---|---|---|
-| NomiroVault | Takes deposits, keeps the approved set | not deployed yet |
-| NomiroFlows | Carries out signed loan steps | not deployed yet |
-| NomiroFeeRouter | Splits the borrow fee of 0.10% | not deployed yet |
-| NomiroTimelock | 6 hour public wait for every setting | not deployed yet |
-| Five pools, two verifiers | Privacy Pools, unchanged | not deployed yet |
+| NomiroVault | Takes deposits, keeps the approved set | [`0xfE3F3998199dcA333656d53a99237a28699E930C`](https://robinhoodchain.blockscout.com/address/0xfE3F3998199dcA333656d53a99237a28699E930C) |
+| NomiroFlows | Carries out signed loan steps | [`0x6eb29c3006BBdC03740Ff91079F1C9a69Fd192F8`](https://robinhoodchain.blockscout.com/address/0x6eb29c3006BBdC03740Ff91079F1C9a69Fd192F8) |
+| NomiroFeeRouter | Splits the borrow fee of 0.10% | [`0xc42E9CD77A52cd1a19aC4B2D628850B2DA32CcC5`](https://robinhoodchain.blockscout.com/address/0xc42E9CD77A52cd1a19aC4B2D628850B2DA32CcC5) |
+| NomiroTimelock | Public wait for every setting, 6 hours at deployment | [`0xBb6381A924a25AB4BF9149Ff68aa589fC44232b2`](https://robinhoodchain.blockscout.com/address/0xBb6381A924a25AB4BF9149Ff68aa589fC44232b2) |
+| WithdrawalVerifier | Checks withdrawal proofs | [`0xDaa02cf2c680C7D4e839D2b98646B9250157a6fC`](https://robinhoodchain.blockscout.com/address/0xDaa02cf2c680C7D4e839D2b98646B9250157a6fC) |
+| CommitmentVerifier | Checks exit proofs | [`0xbCE0eB2EAe96915834449F9494F151410d996547`](https://robinhoodchain.blockscout.com/address/0xbCE0eB2EAe96915834449F9494F151410d996547) |
+| Pool USDG | Privacy Pools, unchanged | [`0x74cfDAF2cd4424629c1FF07dEE834175212c66DC`](https://robinhoodchain.blockscout.com/address/0x74cfDAF2cd4424629c1FF07dEE834175212c66DC) |
+| Pool NVDA | Privacy Pools, unchanged | [`0xBc26f0B0C67fF663E82f10147B92850e73D11d56`](https://robinhoodchain.blockscout.com/address/0xBc26f0B0C67fF663E82f10147B92850e73D11d56) |
+| Pool GOOGL | Privacy Pools, unchanged | [`0x352F42E443A52fF23bcb444f61efF9bBd822a38d`](https://robinhoodchain.blockscout.com/address/0x352F42E443A52fF23bcb444f61efF9bBd822a38d) |
+| Pool SPY | Privacy Pools, unchanged | [`0x991025C33b2F284F12AfcA6d6BE48035f58Db87E`](https://robinhoodchain.blockscout.com/address/0x991025C33b2F284F12AfcA6d6BE48035f58Db87E) |
+| Pool QQQ | Privacy Pools, unchanged | [`0x8860a8A8C5be5cD6769A16EFE8DfE402B04C8D06`](https://robinhoodchain.blockscout.com/address/0x8860a8A8C5be5cD6769A16EFE8DfE402B04C8D06) |
 
 Loans use four existing Morpho Blue markets: NVDA, GOOGL, SPY and QQQ as collateral, USDG to borrow. The address recorded with a note can always take that note out of its pool in public, without approval, relayer or site.
 
@@ -84,10 +93,11 @@ A note on writing your own client: deposit codes are public, so a stranger can m
 ## Verify a deployment
 
 ```
-npm run verify-deployment -- --file deployment.json
+npm install
+npm run verify-deployment
 ```
 
-`deployment.json` is the output of the local deploy page; without the flag the addresses in `src/config/contracts.ts` are used. The script rebuilds all eleven creation transactions from this repository, compares them with the chain byte for byte, reads the contracts' own settings, and prints PASS or FAIL for each.
+This checks the addresses in `src/config/contracts.ts`. For another deployment, add `-- --file deployment.json`, a file with the same keys as `DEPLOYED` there. `VERIFY_RPC_URL` picks another RPC. The script rebuilds all eleven creation transactions from this repository, compares them with the chain byte for byte, reads the contracts' own settings, and prints PASS or FAIL for each.
 
 ## Add the network to your wallet
 
@@ -110,15 +120,15 @@ The site offers to add it when you connect.
 
 ## Token
 
-$NOMIRO is the NOMIRO token on Robinhood Chain. Contract address: announced on https://nomiro.xyz at launch. It has no promised value. Concept: half of the borrow fee is set aside and sold for the token in a falling-price sale, and the token received is burned. The contract for this exists, and does nothing until the token is named in it.
+$NOMIRO is the NOMIRO token on Robinhood Chain. Contract address: announced on https://nomiro.xyz at launch. It has no promised value. Concept: half of the borrow fee is set aside and sold for the token in a falling-price sale, and the token received is burned. The contract for this exists, and does nothing until the token is named in it. The first sale needs 25 USDG, which takes about 50,000 USDG of loans.
 
 ## Deploy your own
 
-1. Deploy the contracts: run the site locally, open `http://localhost:7340/deploy` (a 404 on any other host) and send the eleven transactions from one wallet.
-2. Put the printed JSON into `DEPLOYED` in `src/config/contracts.ts` and run `npm run verify-deployment`.
+1. Deploy the contracts. `plan()` in `src/lib/contracts/plan.ts` returns the eleven creation transactions for a wallet, its next nonce, and your owner, treasury and publisher addresses. Send them in that order from that wallet, with nothing in between. `scripts/deploy-anvil.mts` does exactly this on a local fork and refuses any other RPC, so use it to practise and as the example for your own signer.
+2. Put the output of `deployment()` from the same file into `DEPLOYED` in `src/config/contracts.ts` and run `npm run verify-deployment`.
 3. Import the repository into a Next.js host with root `./`, or build the `Dockerfile`.
-4. Run `npm run publisher` and `npm run relayer` on a computer you control. Both only check and print until you add `-- --send`.
-5. After the deploy, `/` answers 200, `/api/health` shows chain id 4663 and `/deploy` answers 404.
+4. Run `npm run publisher` and `npm run relayer` on a computer you control. Both only check and print until you add `-- --send`; the publisher keeps going with `-- --send --loop`. Then set `PUBLISHER_LIVE` to `true` in `src/config/contracts.ts`, which opens deposits on the site.
+5. After the deploy, `/` answers 200, and `/api/health` shows chain id 4663, `contractsDeployed` and `depositsOpen`.
 
 | Variable | What it is for | Format |
 |---|---|---|

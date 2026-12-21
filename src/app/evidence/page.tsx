@@ -3,7 +3,7 @@ import { FileCheck } from "@/components/evidence/FileCheck";
 import { ProofBox } from "@/components/home/ProofBox";
 import { BRAND, hasGithub } from "@/config/brand";
 import circuits from "@/config/circuits.json";
-import { ASSETS, CONTRACTS, EXTERNAL, MARKETS, TEAM_PROOF, assetBy, isDeployed } from "@/config/contracts";
+import { ASSETS, CONTRACTS, EXTERNAL, MARKETS, TEAM_PROOF, assetBy, depositsOpen, isDeployed } from "@/config/contracts";
 import creation from "@/lib/contracts/creation.json";
 import { pageMeta } from "@/lib/seo";
 
@@ -30,6 +30,7 @@ export default function Evidence() {
           <FileCheck files={circuits} />
         </Row>
         <Row id="contracts" title="Our contracts">
+          {isDeployed() ? <p data-testid="contracts-state">Deployed on Robinhood Chain on 21 December 2026. The source of every contract is verified on the explorer; each address opens there. {depositsOpen() ? "" : "Deposits are not open yet, because the program that approves them is not running."}</p> : null}
           {isDeployed() ? (
             <dl className="kv left">
               {ours.map(([n, a]) => (
@@ -44,10 +45,11 @@ export default function Evidence() {
           ) : (
             <p data-testid="contracts-state">None is deployed yet. Addresses appear here with their deployment transactions.</p>
           )}
+          {CONTRACTS.deployTxs.length ? <p className="small text-muted">The {CONTRACTS.deployTxs.length} deployment transactions, in order:</p> : null}
           {CONTRACTS.deployTxs.map((h) => (
             <Tx key={h} h={h} />
           ))}
-          <p className="small text-muted">sha256 of each creation code, so a deployment can be compared with the source:</p>
+          <p className="small text-muted">sha256 of each creation code, so the deployment can be compared with the source:</p>
           <dl className="kv left">
             {Object.entries(creation).map(([n, c]) => (
               <div key={n} className="contents">
@@ -62,6 +64,7 @@ export default function Evidence() {
             TEAM_PROOF.map((x) => (
               <p key={x.oneTime}>
                 {x.label}: <Addr a={x.oneTime} />, funded in <Tx h={x.fundingTx} />
+                {x.closingTx ? <>. Closed: repaid, with the collateral taken out, in <Tx h={x.closingTx} /></> : null}
               </p>
             ))
           ) : (

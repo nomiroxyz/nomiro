@@ -125,6 +125,7 @@ export const FLOWS_ABI = parseAbi([
   "error AuthorizationSpent()",
 ]);
 
+export const TIMELOCK_ABI = parseAbi(["function getMinDelay() view returns (uint256)"]);
 export const ROUTER_ABI = parseAbi([
   "function burnPot() view returns (uint256)",
   "function totalBurned() view returns (uint256)",
